@@ -5,6 +5,7 @@ import numpy as np
 import pystac
 import pytest
 import rasterio
+import zarr
 from rasterio.transform import Affine
 from rasterio.windows import Window
 from pystac_client import Client
@@ -86,6 +87,23 @@ def test_cube_create_and_resume(tmp_path):
     assert g2["date"][:].tolist() == [np.datetime64(v, "D").astype(int) for v in d]
     with pytest.raises(ValueError):
         create_cube(p, d[:2], 224)
+
+
+def test_cube_recreated_when_creation_was_interrupted(tmp_path):
+    """Processo morto depois de criar o grupo e antes de gravar ``date``: a nova rodada recria o cubo."""
+    d = [date(2024, 1, 1), date(2024, 1, 17)]
+    p = tmp_path / "a.zarr"
+    g = create_cube(p, d, 224)
+    g["date"][:] = 0  # estado de uma criação interrompida: eixo do tempo ainda não gravado
+    g2 = create_cube(p, d, 224)
+    assert g2["date"][:].tolist() == [np.datetime64(v, "D").astype(int) for v in d]
+    assert not g2["done"][:].any()
+    p2 = tmp_path / "b.zarr"
+    zarr.open_group(str(p2), mode="w").create_array("x", shape=(2, 12, 224, 224), dtype=np.uint16)  # sem 'date'
+    assert create_cube(p2, d, 224)["date"][:].tolist() == g2["date"][:].tolist()
+    p3 = tmp_path / "c.zarr"
+    p3.mkdir()  # pasta vazia: morreu antes de o Zarr escrever o grupo
+    assert create_cube(p3, d, 224)["done"].shape == (2,)
 
 
 def test_cube_rejects_other_size(tmp_path):

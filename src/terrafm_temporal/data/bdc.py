@@ -125,6 +125,24 @@ def _days(d: dt.date) -> int:
     return (d - _EPOCH).days
 
 
+def _open_complete(path: Path, days: np.ndarray) -> zarr.Group | None:
+    """Abre o cubo existente, ou devolve ``None`` se a criação anterior foi interrompida.
+
+    Criação interrompida: pasta sem grupo Zarr, algum dos cinco arrays ausente ou ``date``
+    ainda todo zero (o eixo do tempo é a última coisa gravada). Nenhuma data foi baixada
+    nesse estado, e o chamador recria o cubo. Com ``done`` marcado, nunca recria.
+    """
+    try:
+        g = zarr.open_group(str(path), mode="r+")
+    except zarr.errors.GroupNotFoundError:
+        return None
+    if any(name not in g for name in ("x", "valid", "doy", "date", "done")):
+        return None
+    if days.any() and not g["date"][:].any() and not g["done"][:].any():
+        return None
+    return g
+
+
 def create_cube(path: Path, dates: list[dt.date], size_px: int) -> zarr.Group:
     """Cria o cubo Zarr de um recorte, ou reabre o existente se as datas e o lado coincidem.
 
@@ -135,8 +153,8 @@ def create_cube(path: Path, dates: list[dt.date], size_px: int) -> zarr.Group:
     path = Path(path)
     days = np.array([_days(d) for d in dates], dtype=np.int32)
     T, S = len(days), int(size_px)
-    if path.exists():
-        g = zarr.open_group(str(path), mode="r+")
+    g = _open_complete(path, days) if path.exists() else None
+    if g is not None:
         if not np.array_equal(g["date"][:], days):
             raise ValueError(f"cube {path} exists with a different date axis")
         if g["x"].shape != (T, _N_BANDS, S, S):
