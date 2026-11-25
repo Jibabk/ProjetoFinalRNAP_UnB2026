@@ -2,6 +2,13 @@
 paths:
   data_root: data          # dados baixados e derivados (não versionado)
   logs: outputs/logs       # logs de comandos longos (não versionado)
+  raw: data/raw
+  vector: data/vector
+  cube: data/cube
+  cube_mini: data/cube_mini   # separado: o recorte do mini também está em Extrema, com outras datas
+  labels: data/labels/mapbiomas_c11
+  splits: data/splits/recortes.csv
+  gold: data/gold/pontos_referencia.csv
 
 # Imagens: BDC S2-16D-2 (PLANO §3.2)
 bdc:
@@ -12,3 +19,47 @@ bdc:
   aux: [SCL, CLEAROB, TOTALOB, PROVENANCE]
   scale: 0.0001            # reflectância = DN * scale; o Zarr guarda o DN, sem aplicar a escala
   nodata: 0
+  invalid_scl: [0, 1, 3, 8, 9, 10]
+  gdal_env: {GDAL_HTTP_TIMEOUT: 60, GDAL_HTTP_MAX_RETRY: 5, GDAL_HTTP_RETRY_DELAY: 5, GDAL_DISABLE_READDIR_ON_OPEN: EMPTY_DIR}
+  # BDC_SM_V2, conferido em 25/11/2026 nos COGs S2-16D_V2_{029029,029030,030030}_20240625
+  grid:
+    crs_wkt: 'PROJCS["unknown",GEOGCS["unknown",DATUM["Unknown based on GRS80 ellipsoid",SPHEROID["GRS 1980",6378137,298.257222101004,AUTHORITY["EPSG","7019"]]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]]],PROJECTION["Albers_Conic_Equal_Area"],PARAMETER["latitude_of_center",-12],PARAMETER["longitude_of_center",-54],PARAMETER["standard_parallel_1",-2],PARAMETER["standard_parallel_2",-22],PARAMETER["false_easting",5000000],PARAMETER["false_northing",10000000],UNIT["metre",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH]]'
+    origin_x: 5686400.0
+    origin_y: 8891200.0
+    res: 10.0
+
+tiling:
+  recorte_px: 224
+
+split:
+  val_frac: 0.2
+  block_recortes: 2
+  seed: 2026
+
+ibge:
+  extrema_url: https://servicodados.ibge.gov.br/api/v3/malhas/municipios/3125101?formato=application/vnd.geo+json&qualidade=maxima
+
+dem:
+  url: https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S23_00_W047_00_DEM/Copernicus_DSM_COG_10_S23_00_W047_00_DEM.tif
+  res: 30.0
+  margin_deg: 0.03
+
+app:
+  sicar_dir: data/raw/sicar
+  drainage_url: https://portal1.snirh.gov.br/server/rest/services/consulta_geo/BHO_Trecho_Drenagem/MapServer/0/query
+  buffer_m: 30
+  spring_radius_m: 50
+
+mapbiomas:
+  asset: projects/mapbiomas-public/assets/brazil/lulc/collection11/mapbiomas_brazil_collection11_coverage_v3
+  band_prefix: classification_
+  forest_class: 3
+  nodata: 0
+  ee_project_env: EE_PROJECT   # opcional; sem ela, vale o projeto do `earthengine set_project`
+
+reference:
+  seed: 2026
+  quotas: {floresta_estavel: 40, nao_floresta_estavel: 40, ganho: 60, perda: 20, silvicultura: 20, app_aleatorio: 20}
+  gain_years: [2018, 2024]
+  silviculture_min_years: 3
+  min_spacing_m: 60
