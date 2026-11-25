@@ -221,3 +221,53 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - **Limitações/erros:**
   - Esta entrada foi escrita depois do push e ainda não foi commitada.
   - A entrada anterior diz "Não fez push nem merge", o que era verdade quando ela foi escrita.
+
+### [2026-11-25] Plano da Fase F1 (Dados) com a skill writing-plans
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5`, com a skill `superpowers:writing-plans` e 2 consultas à ferramenta `advisor`. Não usou subagentes.
+- **Pedido do aluno:** "escreva o plano F1 com o writing-plans". Antes disso, na mesma sessão:
+  - "pode apagar a branch local e o workspace. E liste os proximos passos";
+  - colou a saída do `conda init`.
+- **O que a IA fez:**
+  - **Limpeza:** apagou a branch local `f0-ambiente`, já incluída na `main`, e o workspace `.superpowers/sdd/2026-11-25-f0-ambiente/`, depois de conferir que ele era ignorado pelo git.
+  - **Leitura:** `docs/PLANO_IMPLEMENTACAO.md` (§0–§9), o plano da F0, os configs, o `utils.py`, os testes e o `.claude/agents/geo-data.md`.
+  - **Checagens só de leitura**, com scripts no scratchpad e o env `rnap`:
+    - **STAC do BDC:**
+      - 23 composições por tile em 2024, a última de 18/12 a 31/12;
+      - as origens dos COGs dos tiles 029029, 029030 e 030030 formam uma grade contínua de 10 m;
+      - o WKT Albers não tem EPSG.
+    - **`odc.stac.load` × leitura direta por janela:** os pixels são iguais, mas o `odc` devolve float32.
+    - **Mini-AOI:** cai no recorte `r050c045`, dentro do tile 029030, a ~9 km das Posses.
+    - **Disco:** 351 GB livres no D:.
+    - **Serviços da ANA:** `portal1.snirh.gov.br/server/rest/services/consulta_geo/BHO_Trecho_Drenagem` tem polilinhas consultáveis em GeoJSON. Uma consulta na caixa das Posses devolveu 176 trechos, sem nenhum com o nome "Posses".
+    - **Fontes de dados:**
+      - o bucket do MapBiomas responde 403 (Coleções 10 e 11);
+      - o MDE Copernicus GLO-30 no AWS responde 200, com 42695944 bytes.
+    - **`earthengine-api`:** o código mostra que `ee.Initialize()` sem projeto usa o projeto gravado por `earthengine set_project`.
+    - **D8:** uma implementação de referência (Priority-Flood+ε, D8, acumulação) confirmou as asserções do teste de duas bacias fixado no plano.
+  - **Quatro perguntas ao aluno**, com as escolhas:
+    - Posses pelo MDE;
+    - APP pelo SICAR, com o plano B da drenagem da ANA;
+    - conta GEE criada agora;
+    - download do BDC nesta máquina.
+  - **Plano:** criou `docs/superpowers/plans/2026-11-25-f1-dados.md`, com 10 tarefas e mais uma condicional (a 11).
+  - **Ajustes depois da 2ª revisão do `advisor`:**
+    - o cubo do mini-AOI vai para uma pasta separada (`data/cube_mini`); sem isso, o download de Extrema falharia no recorte `r050c045`;
+    - o teste de D8 passou a usar duas bacias, porque o teste anterior contradizia a interface;
+    - o P4 agora pede um ponto 200–300 m a montante da confluência, com ajuste de 60 m;
+    - o GEE dispensa o `setx` e o reinício do VS Code;
+    - os testes não usam mais scipy nem `affine`;
+    - a tarefa condicional virou a Tarefa 11.
+- **Resultado:** o plano da F1 está salvo e ainda não foi commitado nem aprovado.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - Um processo de checagem que leu COGs pela rede não terminou depois de imprimir tudo e foi parado. A causa não foi investigada; o plano manda acompanhar o download pela linha `DONE` do log.
+  - A escala da drenagem da ANA não está nos metadados do serviço.
+  - O tamanho do plano (~890 linhas) passa o da F0.
+  - **Interpretações da IA, que o aluno aprova junto com o plano:**
+    - um recorte que toca as Posses + 500 m vai inteiro para o teste;
+    - blocos de validação de 2×2 recortes, com semente 2026;
+    - as regras dos estratos;
+    - completar os estratos com recortes de validação;
+    - distância mínima de 60 m entre pontos;
+    - silvicultura = classe 9 em ≥ 3 anos.
