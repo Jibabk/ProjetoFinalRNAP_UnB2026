@@ -8,6 +8,7 @@ from pyproj import Transformer
 from pystac_client import Client
 from rasterio.windows import Window
 
+from terrafm_temporal.data.bdc import to_dn_uint16
 from terrafm_temporal.encoders.third_party.terrafm import S2_BANDS
 from terrafm_temporal.utils import load_config
 
@@ -45,10 +46,7 @@ def _read_window(href: str) -> np.ndarray:
             and window.row_off + 224 <= src.height
         ), "window does not fit inside the raster"
         arr = src.read(1, window=window)
-    # Os COGs do BDC estão gravados como int16, embora o STAC declare uint16.
-    # O DN fica em [0, 10000+], então o cast sem perda para uint16 vale se não há negativos.
-    assert arr.min() >= 0, "negative DN: cannot cast to uint16"
-    return arr.astype(np.uint16)
+    return to_dn_uint16(arr)  # os COGs do BDC estão em int16; levanta erro se houver DN negativo
 
 
 def test_band_order_matches_terrafm():  # pendência 9.3, sem rede

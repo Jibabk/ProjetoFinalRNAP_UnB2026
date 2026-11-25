@@ -1,0 +1,249 @@
+"""Leitura do BDC, máscara de validade, doy e cubo Zarr (PLANO §3.2)."""
+from datetime import date
+
+import numpy as np
+import pystac
+import pytest
+import rasterio
+from rasterio.transform import Affine
+from rasterio.windows import Window
+from pystac_client import Client
+
+from terrafm_temporal.data.bdc import (
+    create_cube,
+    doy_from_provenance,
+    group_by_date,
+    read_mosaic,
+    search_items,
+    to_dn_uint16,
+    valid_mask,
+    write_date,
+)
+from terrafm_temporal.data.tiling import Grid
+from terrafm_temporal.utils import load_config
+
+MINI_ITEM_ID = "S2-16D_V2_029030_20240625"
+EAST_ITEM_ID = "S2-16D_V2_030030_20240625"
+
+
+def _cfgs():
+    data_cfg = load_config("configs/data.yaml")
+    return data_cfg, data_cfg["bdc"], Grid.from_config(data_cfg)
+
+
+# --- sintéticos ---------------------------------------------------------------
+
+
+def test_to_dn_uint16_casts_int16():
+    out = to_dn_uint16(np.array([0, 1, 10000], np.int16))
+    assert out.dtype == np.uint16 and out.tolist() == [0, 1, 10000]
+
+
+def test_to_dn_uint16_accepts_uint16():
+    out = to_dn_uint16(np.array([0, 65535], np.uint16))
+    assert out.dtype == np.uint16 and out.tolist() == [0, 65535]
+
+
+def test_to_dn_uint16_rejects_negative():
+    with pytest.raises(ValueError, match="negative"):
+        to_dn_uint16(np.array([5, -1], np.int16))
+
+
+def test_to_dn_uint16_rejects_float():
+    with pytest.raises(TypeError):
+        to_dn_uint16(np.zeros(3, np.float32))
+
+
+def test_valid_mask_rules():
+    bands = np.full((12, 1, 6), 100, np.uint16)
+    bands[3, 0, 5] = 0
+    scl = np.array([[4, 8, 4, 0, 5, 4]], np.uint8)
+    clear = np.array([[1, 1, 0, 1, 2, 1]], np.uint8)
+    assert valid_mask(bands, scl, clear, [0, 1, 3, 8, 9, 10]).tolist() == [
+        [True, False, False, False, True, False]
+    ]
+
+
+def test_doy_from_provenance_nodata():
+    out = doy_from_provenance(np.array([-1, 0, 1, 181, 366, 367], np.int16))
+    assert out.dtype == np.int16 and out.tolist() == [-1, -1, 1, 181, 366, -1]
+
+
+def test_cube_create_and_resume(tmp_path):
+    d = [date(2024, 1, 1), date(2024, 1, 17), date(2024, 2, 2)]
+    p = tmp_path / "r000c000.zarr"
+    g = create_cube(p, d, 224)
+    assert g["x"].shape == (3, 12, 224, 224) and g["x"].dtype == np.uint16
+    assert g["x"].chunks == (1, 12, 224, 224)
+    assert g["valid"].dtype == np.bool_ and g["doy"].dtype == np.int16
+    assert g["date"].dtype == np.int32 and g["done"].dtype == np.bool_
+    x = np.full((12, 224, 224), 7, np.uint16)
+    write_date(g, 1, x, np.ones((224, 224), bool), np.full((224, 224), 20, np.int16))
+    g2 = create_cube(p, d, 224)
+    assert g2["done"][:].tolist() == [False, True, False]
+    assert (g2["x"][1] == 7).all() and (g2["doy"][0] == -1).all()
+    assert g2["valid"][1].all() and not g2["valid"][0].any()
+    assert g2["date"][:].tolist() == [np.datetime64(v, "D").astype(int) for v in d]
+    with pytest.raises(ValueError):
+        create_cube(p, d[:2], 224)
+
+
+def test_cube_rejects_other_size(tmp_path):
+    d = [date(2024, 1, 1)]
+    create_cube(tmp_path / "a.zarr", d, 224)
+    with pytest.raises(ValueError):
+        create_cube(tmp_path / "a.zarr", d, 112)
+
+
+def test_write_date_marks_done_last(tmp_path):
+    g = create_cube(tmp_path / "a.zarr", [date(2024, 1, 1), date(2024, 1, 17)], 224)
+    bad_x = np.zeros((12, 224, 224), np.uint16)
+    with pytest.raises(Exception):  # doy com forma errada: nada pode ficar marcado como feito
+        write_date(g, 0, bad_x, np.ones((224, 224), bool), np.zeros((10, 10), np.int16))
+    assert g["done"][:].tolist() == [False, False]
+
+
+def _write_tif(path, arr, x0, y_top, res, crs, dtype="int16"):
+    with rasterio.open(
+        path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1], count=1,
+        dtype=dtype, crs=crs, transform=Affine(res, 0, x0, 0, -res, y_top),
+    ) as dst:
+        dst.write(arr.astype(dtype), 1)
+
+
+def test_read_mosaic_offsets(tmp_path):
+    _, _, grid = _cfgs()
+    res = grid.res
+    x0, y_top = grid.origin_x, grid.origin_y
+    # dois tiles vizinhos de 100x100 px: valores 1 (oeste) e 2 (leste); abaixo de y_top-1000 não há cobertura
+    west, east = tmp_path / "w.tif", tmp_path / "e.tif"
+    _write_tif(west, np.full((100, 100), 1, np.int16), x0, y_top, res, grid.crs)
+    _write_tif(east, np.full((100, 100), 2, np.int16), x0 + 1000, y_top, res, grid.crs)
+    # janela de 60x100 px que invade 10 px à esquerda da origem e 20 px acima do topo (sem cobertura)
+    bounds = (x0 - 100, y_top - 800, x0 + 500, y_top + 200)
+    out = read_mosaic([str(west), str(east)], bounds, grid, fill=0)
+    assert out.dtype == np.int16 and out.shape == (100, 60)
+    assert (out[:20] == 0).all()  # faixa acima do topo
+    assert (out[:, :10] == 0).all()  # faixa à esquerda da origem
+    assert (out[20:, 10:] == 1).all()  # só o tile oeste cobre x0..x0+500
+
+    # janela atravessando a fronteira comum (x0+1000): metade 1, metade 2
+    b2 = (x0 + 800, y_top - 500, x0 + 1200, y_top - 300)
+    out2 = read_mosaic([str(west), str(east)], b2, grid, fill=-9)
+    assert out2.shape == (20, 40)
+    assert (out2[:, :20] == 1).all() and (out2[:, 20:] == 2).all()
+
+    # faixa sem cobertura embaixo: fill, sem 'vazar' valores
+    b3 = (x0 + 800, y_top - 1100, x0 + 1200, y_top - 900)
+    out3 = read_mosaic([str(west), str(east)], b3, grid, fill=-9)
+    assert (out3[:10, :20] == 1).all() and (out3[:10, 20:] == 2).all()
+    assert (out3[10:] == -9).all()
+
+    # bounds totalmente fora: tudo fill, mas o dtype é o dos COGs
+    out4 = read_mosaic([str(west)], (x0 + 5000, y_top - 500, x0 + 5100, y_top - 400), grid, fill=-1)
+    assert out4.dtype == np.int16 and (out4 == -1).all() and out4.shape == (10, 10)
+
+
+def test_read_mosaic_rejects_mixed_dtypes(tmp_path):
+    _, _, grid = _cfgs()
+    a, b = tmp_path / "a.tif", tmp_path / "b.tif"
+    _write_tif(a, np.ones((100, 100)), grid.origin_x, grid.origin_y, grid.res, grid.crs, "int16")
+    _write_tif(b, np.ones((100, 100)), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs, "uint16")
+    bounds = (grid.origin_x, grid.origin_y - 100, grid.origin_x + 100, grid.origin_y)
+    with pytest.raises(ValueError, match="dtype"):
+        read_mosaic([str(a), str(b)], bounds, grid, fill=0)
+
+
+def test_read_mosaic_rejects_other_resolution(tmp_path):
+    _, _, grid = _cfgs()
+    a = tmp_path / "a.tif"
+    _write_tif(a, np.ones((100, 100)), grid.origin_x, grid.origin_y, 20.0, grid.crs)
+    with pytest.raises(ValueError, match="resolution"):
+        read_mosaic([str(a)], (grid.origin_x, grid.origin_y - 100, grid.origin_x + 100, grid.origin_y), grid, 0)
+
+
+def test_group_by_date_splits_id():
+    def item(i):
+        return pystac.Item(i, None, None, datetime=None, properties={"start_datetime": "2024-06-25T00:00:00Z",
+                                                                       "end_datetime": "2024-07-10T00:00:00Z"})
+
+    items = [item("S2-16D_V2_029030_20240625"), item("S2-16D_V2_030030_20240625"), item("S2-16D_V2_029030_20240711")]
+    g = group_by_date(items)
+    assert sorted(g) == [date(2024, 6, 25), date(2024, 7, 11)]
+    assert sorted(g[date(2024, 6, 25)]) == ["029030", "030030"]
+    assert g[date(2024, 7, 11)]["029030"].id == "S2-16D_V2_029030_20240711"
+
+
+def test_group_by_date_rejects_unexpected_id():
+    with pytest.raises(ValueError):
+        group_by_date([pystac.Item("outro_id", None, None, datetime=None,
+                                   properties={"start_datetime": "2024-06-25T00:00:00Z",
+                                               "end_datetime": "2024-07-10T00:00:00Z"})])
+
+
+# --- rede ---------------------------------------------------------------------
+
+
+def _item(item_id):
+    _, bdc, _ = _cfgs()
+    return Client.open(bdc["stac_url"]).get_collection(bdc["collection"]).get_item(item_id)
+
+
+@pytest.mark.network
+def test_search_items_finds_mini_tile():
+    _, bdc, _ = _cfgs()
+    mini = load_config("configs/aoi.yaml")["mini"]
+    lon, lat = mini["center_lon"], mini["center_lat"]
+    items = search_items(bdc, (lon - 0.001, lat - 0.001, lon + 0.001, lat + 0.001), "2024-06-25", "2024-06-26")
+    assert MINI_ITEM_ID in {it.id for it in items}
+    assert date(2024, 6, 25) in group_by_date(items)
+
+
+@pytest.mark.network
+def test_raw_cog_dtypes():
+    _, bdc, _ = _cfgs()
+    item = _item(MINI_ITEM_ID)
+    with rasterio.Env(**bdc["gdal_env"]):
+        def meta(name):
+            with rasterio.open(item.assets[name].href) as s:
+                return s.dtypes[0], s.nodata
+
+        assert meta("B04") == ("int16", 0)
+        assert meta("PROVENANCE") == ("int16", -1)
+        assert meta("SCL")[0] == "uint8"
+        assert meta("CLEAROB")[0] == "uint8"
+
+
+@pytest.mark.network
+def test_mosaic_across_tiles_matches_direct_reads():
+    _, bdc, grid = _cfgs()
+    x_mid, y_top = 5792000.0, 8735600.0
+    bounds = (x_mid - 1120, y_top - 2240, x_mid + 1120, y_top)
+    west = _item(MINI_ITEM_ID).assets["B04"].href
+    east = _item(EAST_ITEM_ID).assets["B04"].href
+    with rasterio.Env(**bdc["gdal_env"]):
+        mosaic = read_mosaic([west, east], bounds, grid, fill=0)
+
+        def direct(href, xmin, xmax):
+            with rasterio.open(href) as s:
+                c0 = round((xmin - s.transform.c) / grid.res)
+                r0 = round((s.transform.f - y_top) / grid.res)
+                w = round((xmax - xmin) / grid.res)
+                return s.read(1, window=Window(c0, r0, w, 224))
+
+        expected = np.concatenate([direct(west, x_mid - 1120, x_mid), direct(east, x_mid, x_mid + 1120)], axis=1)
+    assert mosaic.shape == (224, 224) and mosaic.dtype == np.int16
+    assert (mosaic == expected).all() and (mosaic > 0).any()
+
+
+@pytest.mark.network
+def test_doy_within_composite():
+    _, bdc, grid = _cfgs()
+    rec = grid.recorte(50, 45)
+    item = _item(MINI_ITEM_ID)
+    with rasterio.Env(**bdc["gdal_env"]):
+        prov = read_mosaic([item.assets["PROVENANCE"].href], rec.bounds, grid, fill=-1)
+    doy = doy_from_provenance(prov)
+    valid_doy = doy[doy != -1]
+    assert doy.shape == (224, 224) and valid_doy.size > 0
+    assert valid_doy.min() >= 177 and valid_doy.max() <= 192  # 25/06 a 10/07
