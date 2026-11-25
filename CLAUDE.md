@@ -42,6 +42,7 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
   - Auxiliares: `SCL`, `CLEAROB` (0 = sem observação limpa) e `PROVENANCE` (dia do ano da aquisição escolhida).
   - **Não há Sentinel-1 no BDC.**
   - Os assets abrem sem token: um GET parcial de um COG respondeu 206 em 25/11/2026.
+  - Grade BDC_SM_V2: Albers (WKT em configs/data.yaml), pixel de 10 m e tiles de 10560×10560 px, com grade de pixels contínua; o tile 029029 começa em x=5686400, y=8891200. São 23 composições por ano; a última termina em 31/12. Leia com o rasterio: o odc-stac devolve float32, porque o STAC não traz raster:bands.
 - **TerraFM** (`github.com/mbzuai-oryx/TerraFM`, commit `e245c347` de 13/11/2026; pesos em `huggingface.co/MBZUAI/TerraFM`, revisão `86f62795`):
   - Licença MIT para o código e os pesos; os trechos do DINO são Apache-2.0.
   - `forward(x, is_l2a=False)` recebe **um sensor por vez** (2 canais = S1, 12 canais = S2) e devolve **só o token CLS**.
@@ -50,7 +51,7 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
   - Normalização oficial: `normalize(x, "s2_l2a")` sobre DN brutos (refletância×10000, o DN do BDC sem aplicar a escala). O README desaconselha o z-score por conjunto de dados.
   - Ordem das bandas (`S2_BANDS`): `B01…B08, B8A, B09, B11, B12`, a mesma do BDC.
   - O código público não tem a fusão S1/S2 por atenção cruzada.
-- **MapBiomas Coleção 11** (30 m, anual): 3 = Formação Florestal (alvo); 9 = Silvicultura (**não** é floresta nativa); 15 = Pastagem; 21 = Mosaico; 12 = Formação Campestre; 11 = Campo Alagado. O download pelo site está suspenso, e os dados saem pelo GEE.
+- **MapBiomas Coleção 11** (30 m, anual): 3 = Formação Florestal (alvo); 9 = Silvicultura (**não** é floresta nativa); 15 = Pastagem; 21 = Mosaico; 12 = Formação Campestre; 11 = Campo Alagado. O download pelo site está suspenso, e o bucket público respondeu 403 em 25/11/2026. Os dados saem pelo GEE, com o projeto definido por `earthengine set_project`; a variável `EE_PROJECT`, se existir, tem precedência.
 - **MambaSL** (`github.com/yoom618/MambaSL`, MIT, base TSLib) classifica a **série inteira**. Aqui, o pooling adaptativo é aplicado por janela anual.
 
 ## Registro de uso de IA (obrigatório na disciplina)

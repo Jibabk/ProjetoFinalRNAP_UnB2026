@@ -75,8 +75,8 @@
   - `PROVENANCE`, o **dia do ano da aquisição** escolhida para cada pixel;
   - `NDVI`, `EVI` e `NBR`, em int16 com escala 0,0001.
 - **Série:** 2017–2025, ~23 composições por ano, ~207 passos.
-- **Acesso:** STAC em `https://data.inpe.br/bdc/stac/v1/`, coleção `S2-16D-2`. Os assets são COGs. ⚠ Conferir na Fase 0 se o download exige token (o BDC já exigiu `access_token` gratuito).
-- **Formato local:** Zarr por recorte, com os arrays `x[T,12,224,224]` (uint16), `valid[T,224,224]` (bool), `doy[T,224,224]` (int16) e `date[T]`.
+- **Acesso:** STAC em `https://data.inpe.br/bdc/stac/v1/`, coleção `S2-16D-2`. Os assets são COGs. Os assets abrem sem token (§9.1).
+- **Formato local:** um Zarr por recorte, em data/cube/<recorte_id>.zarr, com x[T,12,224,224] (uint16, DN convertido do int16 dos COGs), valid[T,224,224] (bool), doy[T,224,224] (int16, −1 = sem aquisição), date[T] (int32, dias desde 1970-01-01, início da composição) e done[T] (bool, para retomar o download). São 23 composições por ano; a última termina em 31/12, então nenhuma atravessa o ano (conferido em 25/11/2026).
 
 ### 3.3 Rótulos fracos: MapBiomas Coleção 11 (30 m, anual)
 - **Classes relevantes:** 3 = Formação Florestal (alvo), 9 = Silvicultura (**não** é floresta nativa; o eucalipto é comum na região), 15 = Pastagem, 21 = Mosaico de usos, 12 = Formação Campestre e 11 = Campo Alagado.
@@ -86,7 +86,7 @@
   - Opção 2: o toolkit de recorte do MapBiomas.
   - Plano B: uma coleção anterior no bucket público, se ainda estiver acessível.
 - **Alinhamento:** reprojetar para a grade do BDC a 10 m por vizinho mais próximo. Registrar a perda de resolução, porque o rótulo é de 30 m.
-- ⚠ Confirmar na Fase 0 que a Coleção 11 cobre 2025 (deduzido, não confirmado).
+- A Coleção 11 cobre 1985–2025 (§9.2). O bucket público do MapBiomas respondeu 403 em 25/11/2026, então o acesso é pela opção 1 (GEE). Os rótulos alinhados ficam em data/labels/mapbiomas_c11/<recorte_id>.zarr, com mb_class[Y,224,224] (uint8, classe original, 0 = nodata) e year[Y].
 
 ### 3.4 Rótulos de referência (ouro), para teste
 - **Quantidade:** ~200 pontos estratificados pela trajetória no MapBiomas, sobretudo nas Posses:
@@ -106,8 +106,8 @@
 - **Tempo:** ~6–8 h, divididas entre 26/11 e 04/12. Esta é a tarefa manual mais longa; comece cedo.
 
 ### 3.5 APP e limites
-- **APP:** camada de APP do SICAR/CAR, no download público por município (Extrema). Plano B: faixas de 30 m sobre a hidrografia (IBGE ou ANA) e raio de 50 m em torno das nascentes.
-- **Sub-bacia das Posses:** ottobacias da ANA ou delimitação por MDE. Plano B: polígono digitalizado a partir do mapa do programa.
+- **APP:** camada de APP do SICAR/CAR, no download público por município (Extrema). Plano B: faixas de 30 m sobre a hidrografia (IBGE ou ANA) e raio de 50 m em torno das nascentes. Decisão de 25/11/2026: o aluno baixa o pacote do SICAR em `data/raw/sicar/`. O plano B usa a drenagem do serviço público da ANA (`consulta_geo/BHO_Trecho_Drenagem`, escala não informada).
+- **Sub-bacia das Posses:** delimitação pelo MDE Copernicus GLO-30 (público), com preenchimento de depressões e D8 a partir do exutório confirmado pelo aluno (decisão de 25/11/2026). Aceite: área a ±10% de 1.196,7 ha e caixa a ≤0,005° da caixa da Embrapa (§9.4). A BHO da ANA não nomeia o Ribeirão das Posses. Plano B: polígono digitalizado a partir do mapa do programa.
 
 ### 3.6 Volume estimado
 - **Recortes:** ~50–70 recortes de 224×224 intersectam o município. Isso dá ~207 passos × ~1,35 MB por recorte e data ≈ **15–20 GB** sem compressão, e menos com Zarr comprimido.
@@ -193,12 +193,12 @@ ProjetoFinalRNAP_UnB2026/
 │   ├── data.yaml                 # BDC, bandas, MapBiomas, caminhos
 │   └── model/{p_mamba,p_ltae,b3,b2}.yaml
 ├── src/terrafm_temporal/
-│   ├── data/      (bdc.py, mapbiomas.py, app.py, tiling.py, dataset.py)
+│   ├── data/      (bdc.py, mapbiomas.py, app.py, tiling.py, watershed.py, reference.py, dataset.py)
 │   ├── encoders/  (terrafm_wrapper.py, third_party/terrafm.py)
 │   ├── models/    (temporal_mamba.py, ltae.py, decoder.py, baselines.py)
 │   ├── train.py, evaluate.py, postprocess.py, utils.py
 ├── scripts/
-│   ├── 01_download_bdc.py   02_labels_mapbiomas.py   03_app_layers.py
+│   ├── 01_download_bdc.py   02_labels_mapbiomas.py   03_app_layers.py   03b_reference_points.py
 │   ├── 04_extract_tokens.py 05_sanity_probe.py       06_train.py
 │   ├── 07_evaluate.py       08_app_report.py         09_figures.py
 ├── tests/                        # testes rápidos com 1 recorte × 1 ano
