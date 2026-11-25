@@ -271,3 +271,29 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
     - completar os estratos com recortes de validação;
     - distância mínima de 60 m entre pontos;
     - silvicultura = classe 9 em ≥ 3 anos.
+
+### [2026-11-25] Execução da F1 (Dados), Tarefas 1–4, pelo orchestrator
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development` e 1 consulta à ferramenta `advisor`. Subagentes:
+  - implementadores: `general-purpose` (Tarefa 1) e `geo-data` (Tarefas 2, 3, 4 e a rodada de correção da 4), todos com `sonnet`;
+  - revisores por tarefa e a re-revisão da Tarefa 4: `general-purpose` com `sonnet`.
+- **Pedido do aluno:** "execute o plano F1 com o orchestrator" (`docs/superpowers/plans/2026-11-25-f1-dados.md`).
+- **O que a IA fez:**
+  - criou a branch `f1-dados` e o ledger em `.superpowers/sdd/2026-11-25-f1-dados/progress.md` (fora do git);
+  - Tarefa 1 (`ffad49f`): textos de 25/11 no PLANO (§3.2, §3.3, §3.5, §5), no `CLAUDE.md` e no `.claude/agents/geo-data.md`;
+  - Tarefa 2 (`da080a2`): `configs/data.yaml` e `configs/aoi.yaml` (só acréscimos), `tiling.py` (grade `BDC_SM_V2`), `app.py` (`load_extrema`) e `tests/test_tiling.py`;
+  - Tarefa 3 (`998340c`): `bdc.py` (busca STAC, mosaico por deslocamento de pixel, `to_dn_uint16`, máscara, doy, cubo Zarr retomável) e `tests/test_bdc.py`;
+  - Tarefa 4 (`2952725`, `b29a339`): `scripts/01_download_bdc.py`, `tests/test_download_bdc.py` (com o marco C1) e o endurecimento do `create_cube` para criação interrompida;
+  - baixou o mini-AOI de 2024 em segundo plano, com log em `outputs/logs/f1_bdc_mini_2024.log`.
+- **Resultado:**
+  - `EXTREMA_RECORTES=73` (saída do teste da Tarefa 2);
+  - cubo do mini-AOI em `data/cube_mini/r050c045.zarr`: a última linha do log é `DONE n_dates=23 n_recortes=1`, das 15:29:02 às 15:37:24;
+  - o teste do marco C1 (`test_c1_cube_recorte_to_tokens`) passou com os pesos reais, segundo o relatório do implementador;
+  - suíte completa antes da rodada de correção, segundo o relatório: `93 passed`.
+  - A execução parou na parada 5 (download de Extrema). O comando foi devolvido à sessão principal. As Tarefas 5–11 ficam para a retomada.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - Processos `python.exe` órfãos dos diagnósticos da Tarefa 2 continuaram abertos e não foram encerrados pela IA.
+  - Abrir um COG e ler só o cabeçalho deixou o processo preso na saída (Windows, GDAL 3.12). A causa não foi investigada.
+  - O tempo por data e a memória do download de Extrema não foram medidos; só o do mini-AOI (~20 s por data, 1 recorte).
+  - Pré-requisitos do aluno ainda ausentes no início: GEE (P2), pacote do SICAR (P3) e exutório das Posses (P4).
