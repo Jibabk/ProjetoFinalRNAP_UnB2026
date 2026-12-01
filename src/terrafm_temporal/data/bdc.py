@@ -5,11 +5,15 @@ Os COGs do BDC estão em int16, embora o STAC declare uint16; a conversão para 
 passa sempre por :func:`to_dn_uint16`, que recusa valores negativos. O dtype também pode variar
 entre tiles de uma mesma composição (ex.: SCL uint8 num tile e int16 noutro, em 2017-05-09);
 :func:`read_mosaic` promove para o tipo inteiro comum, sem perda.
+
+Alguns COGs vêm sem georreferência (``crs=None``, ex.: B03 de 2017-06-10): :func:`read_mosaic`
+herda CRS e transformação de uma banda irmã do mesmo item, se o tamanho for idêntico.
 """
 from __future__ import annotations
 
 import datetime as dt
 import re
+from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -79,17 +83,66 @@ def _common_int_dtype(dtypes: list[np.dtype], hrefs: list[str]) -> np.dtype:
     return common
 
 
-def read_mosaic(hrefs: list[str], bounds: tuple, grid: Grid, fill: int) -> np.ndarray:
+def _same_crs(a, b) -> bool:
+    """CRS iguais, ou com o mesmo código EPSG: o WKT da grade e o ``EPSG:10857`` do COG não são ``==`` no GDAL."""
+    return a == b or (a.to_epsg() is not None and a.to_epsg() == b.to_epsg())
+
+
+def _check_grid(src, href: str, grid: Grid) -> None:
+    """CRS igual ao da grade e resolução de ``grid.res``; senão ``ValueError``."""
+    if not _same_crs(src.crs, grid.crs):
+        raise ValueError(f"unexpected CRS {src.crs} (grid: BDC_SM_V2) in {href}")
+    if abs(src.res[0] - grid.res) > 1e-6 or abs(src.res[1] - grid.res) > 1e-6:
+        raise ValueError(f"unexpected resolution {src.res} (grid: {grid.res}) in {href}")
+
+
+def _inherited_georef(href: str, src, candidates: Sequence[str], grid: Grid) -> tuple:
+    """Transformação de um COG sem CRS, herdada do primeiro irmão georreferenciado de ``candidates``.
+
+    Irmãos também sem CRS são pulados. O escolhido passa pelas checagens usuais (CRS e resolução
+    da grade, alinhamento à origem da grade) e tem de ter exatamente a largura e a altura de ``src``;
+    qualquer falha levanta ``ValueError``. Devolve ``(transform, bounds)``.
+    """
+    for cand in candidates:
+        with rasterio.open(cand) as sib:
+            if sib.crs is None:
+                continue
+            _check_grid(sib, cand, grid)
+            if (sib.width, sib.height) != (src.width, src.height):
+                raise ValueError(
+                    f"{href} has no georeference and its size {(src.width, src.height)} differs from "
+                    f"the sibling's {(sib.width, sib.height)} ({cand})"
+                )
+            _as_int((sib.transform.c - grid.origin_x) / grid.res, f"sibling column offset ({cand})")
+            _as_int((grid.origin_y - sib.transform.f) / grid.res, f"sibling row offset ({cand})")
+            return sib.transform, sib.bounds
+    raise ValueError(f"{href} has no georeference and no georeferenced sibling was found")
+
+
+def read_mosaic(
+    hrefs: list[str],
+    bounds: tuple,
+    grid: Grid,
+    fill: int,
+    siblings: Callable[[str], Sequence[str]] | None = None,
+    on_nogeo: Callable[[str], None] | None = None,
+) -> np.ndarray:
     """Monta a matriz (H, W) de ``bounds`` a partir de COGs na grade ``grid``.
 
     De cada COG lê só a interseção com ``bounds`` e a coloca no deslocamento de pixel
     correspondente (exato, porque a grade é contínua). O que nenhum COG cobre fica com ``fill``.
+    Todo COG com CRS precisa ter o CRS e a resolução da grade; senão levanta ``ValueError``.
 
     O dtype do resultado é o tipo inteiro comum (``np.result_type``) de **todos** os COGs de
     ``hrefs``, inclusive os que não intersectam ``bounds``: assim o dtype não depende da janela
     pedida. Exemplos: int16 + uint8 -> int16; int16 + uint16 -> int32 (valores preservados).
     Se a promoção não for inteira (ex.: uint64 + int16 -> float64), ou se ``fill`` não couber no
     tipo comum, levanta ``ValueError``. Deve rodar dentro de ``rasterio.Env(**bdc_cfg["gdal_env"])``.
+
+    COG sem georreferência (``crs is None``): só com ``siblings`` (``href -> irmãos do mesmo item``,
+    em ordem de preferência) ele herda a transformação do primeiro irmão georreferenciado de mesmo
+    tamanho (a grade de pixels é a mesma) e ``on_nogeo(href)`` é chamado. Sem ``siblings``, ou sem
+    irmão válido, levanta ``ValueError``. O irmão só é aberto para um COG que precisa dele.
     """
     if not hrefs:
         raise ValueError("no hrefs to read")
@@ -100,9 +153,17 @@ def read_mosaic(hrefs: list[str], bounds: tuple, grid: Grid, fill: int) -> np.nd
 
     with ExitStack() as stack:
         srcs = [stack.enter_context(rasterio.open(h)) for h in hrefs]
+        geo = []  # (transform, bounds) de cada COG: o próprio, ou o herdado do irmão
         for href, src in zip(hrefs, srcs):
-            if abs(src.res[0] - res) > 1e-6 or abs(src.res[1] - res) > 1e-6:
-                raise ValueError(f"unexpected resolution {src.res} (grid: {res}) in {href}")
+            if src.crs is None:
+                if siblings is None:
+                    raise ValueError(f"{href} has no georeference (CRS is None) and no siblings were given")
+                geo.append(_inherited_georef(href, src, siblings(href), grid))
+                if on_nogeo is not None:
+                    on_nogeo(href)
+            else:
+                _check_grid(src, href, grid)
+                geo.append((src.transform, src.bounds))
         dtype = _common_int_dtype([np.dtype(src.dtypes[0]) for src in srcs], hrefs)
         if dtype.kind in "iu":
             info = np.iinfo(dtype)
@@ -110,14 +171,13 @@ def read_mosaic(hrefs: list[str], bounds: tuple, grid: Grid, fill: int) -> np.nd
                 raise ValueError(f"fill {fill} is not representable in {dtype} (COGs: {hrefs[0]} ...)")
         out = np.full((height, width), fill, dtype=dtype)
 
-        for src in srcs:
-            sb = src.bounds
+        for src, (transform, sb) in zip(srcs, geo):
             left, right = max(xmin, sb.left), min(xmax, sb.right)
             bottom, top = max(ymin, sb.bottom), min(ymax, sb.top)
             if right <= left or top <= bottom:
                 continue
-            col_off = _as_int((left - src.transform.c) / res, "source column offset")
-            row_off = _as_int((src.transform.f - top) / res, "source row offset")
+            col_off = _as_int((left - transform.c) / res, "source column offset")
+            row_off = _as_int((transform.f - top) / res, "source row offset")
             w = _as_int((right - left) / res, "overlap width")
             h = _as_int((top - bottom) / res, "overlap height")
             dst_col = _as_int((left - xmin) / res, "destination column offset")

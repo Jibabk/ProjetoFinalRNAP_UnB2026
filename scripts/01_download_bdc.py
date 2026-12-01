@@ -2,7 +2,8 @@
 
 Uma data é lida uma vez sobre a caixa da união dos recortes que ainda não a têm, e a fatia
 de cada recorte pendente é gravada no seu cubo. Rodar de novo pula o que já está feito.
-Saída por linha: ``DATE``, ``SKIP`` e, no fim, ``DONE``.
+Saída por linha: ``DATE``, ``SKIP`` e, no fim, ``DONE``. Um COG do BDC sem georreferência herda a
+do irmão do mesmo item (ver ``bdc.read_mosaic``) e deixa uma linha ``WARN nogeo <data> <href>``.
 """
 from __future__ import annotations
 
@@ -57,6 +58,19 @@ def _union_bounds(recortes: list[Recorte]) -> tuple[float, float, float, float]:
     return float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 2].max()), float(b[:, 3].max())
 
 
+def _sibling_hrefs(tiles: dict, layers: list[str]) -> dict[str, list[str]]:
+    """``href -> hrefs das outras camadas do mesmo item``, na ordem de ``layers`` (bandas e depois auxiliares).
+
+    Serve de fallback de georreferência para um COG sem CRS (ver ``bdc.read_mosaic``).
+    """
+    out = {}
+    for item in tiles.values():
+        names = [n for n in layers if n in item.assets]
+        for n in names:
+            out[item.assets[n].href] = [item.assets[m].href for m in names if m != n]
+    return out
+
+
 def download(recortes: list[Recorte], by_date: dict, cube_dir: Path, data_cfg: dict, grid: Grid) -> int:
     """Baixa as datas de ``by_date`` ({data: {tile: Item}}) nos cubos de ``cube_dir``; devolve o nº de datas."""
     bdc = data_cfg["bdc"]
@@ -78,10 +92,15 @@ def download(recortes: list[Recorte], by_date: dict, cube_dir: Path, data_cfg: d
             t0 = time.monotonic()
             tiles = by_date[day]
             xmin, ymin, xmax, ymax = _union_bounds(pending)
+            siblings = _sibling_hrefs(tiles, bdc["bands"] + bdc["aux"])
+
+            def warn_nogeo(href: str, day=day) -> None:
+                print(f"WARN nogeo {day.isoformat()} {href}", flush=True)
 
             def read(name: str, fill: int) -> np.ndarray:
                 hrefs = [tiles[k].assets[name].href for k in sorted(tiles)]
-                return read_mosaic(hrefs, (xmin, ymin, xmax, ymax), grid, fill)
+                return read_mosaic(hrefs, (xmin, ymin, xmax, ymax), grid, fill,
+                                   siblings=lambda h: siblings.get(h, ()), on_nogeo=warn_nogeo)
 
             # pixel que nenhum tile cobre: bandas 0 (nodata), CLEAROB 0, SCL 0 e PROVENANCE -1 => valid=False
             # read_mosaic pode devolver dtypes promovidos (int32, int16...); cada banda vira uint16 pelo valor

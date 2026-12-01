@@ -298,6 +298,119 @@ def test_read_mosaic_rejects_other_resolution(tmp_path):
         read_mosaic([str(a)], (grid.origin_x, grid.origin_y - 100, grid.origin_x + 100, grid.origin_y), grid, 0)
 
 
+# --- COG sem georreferência (crs=None): herda do irmão do mesmo item ---------------------------
+
+
+def _write_nogeo(path, arr, dtype="int16"):
+    """COG como o do BDC em 2017-06-10: sem CRS e com a transformação identidade (resolução 1)."""
+    with rasterio.open(path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1], count=1,
+                       dtype=dtype) as dst:
+        dst.write(arr.astype(dtype), 1)
+
+
+def _nogeo_setup(tmp_path, grid, broken_shape=(100, 100)):
+    """Tile oeste normal (valor 1), tile leste sem CRS (valor 7) e o irmão georreferenciado do leste."""
+    west, east_bad, east_sib = tmp_path / "w.tif", tmp_path / "e_bad.tif", tmp_path / "e_sib.tif"
+    _write_tif(west, np.full((100, 100), 1, np.int16), grid.origin_x, grid.origin_y, grid.res, grid.crs)
+    _write_nogeo(east_bad, np.full(broken_shape, 7, np.int16))
+    _write_tif(east_sib, np.full((100, 100), 99, np.int16), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs)
+    return west, east_bad, east_sib
+
+
+def test_read_mosaic_inherits_georef_from_sibling(tmp_path):
+    _, _, grid = _cfgs()
+    west, east_bad, east_sib = _nogeo_setup(tmp_path, grid)
+    seen = []
+    out = read_mosaic([str(west), str(east_bad)], _bounds_100(grid), grid, fill=0,
+                      siblings=lambda h: [str(east_sib)] if h == str(east_bad) else [], on_nogeo=seen.append)
+    assert out.dtype == np.int16 and out.shape == (100, 200)
+    assert (out[:, :100] == 1).all() and (out[:, 100:] == 7).all()  # 7 (não 99) no deslocamento do irmão
+    assert seen == [str(east_bad)]  # só o COG quebrado é reportado
+
+    # janela que corta o COG sem CRS no meio: lê por janela, com o deslocamento herdado
+    b = (grid.origin_x + 800, grid.origin_y - 500, grid.origin_x + 1200, grid.origin_y - 300)
+    out2 = read_mosaic([str(west), str(east_bad)], b, grid, fill=0, siblings=lambda h: [str(east_sib)])
+    assert (out2[:, :20] == 1).all() and (out2[:, 20:] == 7).all()
+
+
+def test_read_mosaic_nogeo_uses_first_sibling_with_crs(tmp_path):
+    """Irmão sem CRS é pulado; vale o primeiro que tem CRS, na ordem dada."""
+    _, _, grid = _cfgs()
+    _, east_bad, east_sib = _nogeo_setup(tmp_path, grid)
+    other_bad = tmp_path / "other_bad.tif"
+    _write_nogeo(other_bad, np.zeros((100, 100), np.int16))
+    out = read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(other_bad), str(east_sib)])
+    assert (out[:, 100:] == 7).all() and (out[:, :100] == 0).all()
+
+
+def test_read_mosaic_nogeo_without_fallback_raises(tmp_path):
+    _, _, grid = _cfgs()
+    _, east_bad, _ = _nogeo_setup(tmp_path, grid)
+    with pytest.raises(ValueError, match="no georeference") as exc:
+        read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0)
+    assert "e_bad.tif" in str(exc.value)
+
+
+def test_read_mosaic_nogeo_rejects_other_size(tmp_path):
+    _, _, grid = _cfgs()
+    _, east_bad, east_sib = _nogeo_setup(tmp_path, grid, broken_shape=(100, 90))
+    with pytest.raises(ValueError, match="size"):
+        read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(east_sib)])
+
+
+def test_read_mosaic_nogeo_without_valid_sibling_raises(tmp_path):
+    _, _, grid = _cfgs()
+    _, east_bad, _ = _nogeo_setup(tmp_path, grid)
+    other_bad = tmp_path / "other_bad.tif"
+    _write_nogeo(other_bad, np.zeros((100, 100), np.int16))
+    for sibs in ([], [str(other_bad)]):
+        with pytest.raises(ValueError, match="no georeferenced sibling"):
+            read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h, s=sibs: s)
+
+
+def test_read_mosaic_nogeo_rejects_invalid_sibling(tmp_path):
+    """O irmão herdado também passa pelas checagens de CRS e de resolução."""
+    _, _, grid = _cfgs()
+    _, east_bad, _ = _nogeo_setup(tmp_path, grid)
+    wrong_crs, wrong_res = tmp_path / "wrong_crs.tif", tmp_path / "wrong_res.tif"
+    _write_tif(wrong_crs, np.ones((100, 100)), 300000.0, 7000000.0, grid.res, "EPSG:31983")
+    _write_tif(wrong_res, np.ones((100, 100)), grid.origin_x, grid.origin_y, 20.0, grid.crs)
+    with pytest.raises(ValueError, match="unexpected CRS"):
+        read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(wrong_crs)])
+    with pytest.raises(ValueError, match="unexpected resolution"):
+        read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(wrong_res)])
+
+
+def test_read_mosaic_accepts_epsg_10857_equivalent_of_grid_wkt(tmp_path):
+    """O WKT da grade e ``EPSG:10857`` (como o GDAL descreve os COGs do BDC) são o mesmo CRS."""
+    _, _, grid = _cfgs()
+    a = tmp_path / "a.tif"
+    _write_tif(a, np.full((100, 100), 3, np.int16), grid.origin_x, grid.origin_y, grid.res, "EPSG:10857")
+    out = read_mosaic([str(a)], _bounds_100(grid), grid, fill=0)
+    assert (out[:, :100] == 3).all()
+
+
+def test_read_mosaic_rejects_other_crs_with_crs_present(tmp_path):
+    """CRS presente mas diferente nunca aciona o fallback: erro, mesmo com ``siblings`` dado."""
+    _, _, grid = _cfgs()
+    _, _, east_sib = _nogeo_setup(tmp_path, grid)
+    a = tmp_path / "a.tif"
+    _write_tif(a, np.ones((100, 100)), 300000.0, 7000000.0, grid.res, "EPSG:31983")
+    seen = []
+    with pytest.raises(ValueError, match="unexpected CRS"):
+        read_mosaic([str(a)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(east_sib)], on_nogeo=seen.append)
+    assert seen == []
+
+
+def test_read_mosaic_rejects_other_resolution_with_crs_present_despite_fallback(tmp_path):
+    _, _, grid = _cfgs()
+    _, _, east_sib = _nogeo_setup(tmp_path, grid)
+    a = tmp_path / "a.tif"
+    _write_tif(a, np.ones((100, 100)), grid.origin_x, grid.origin_y, 20.0, grid.crs)
+    with pytest.raises(ValueError, match="unexpected resolution"):
+        read_mosaic([str(a)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(east_sib)])
+
+
 def test_group_by_date_splits_id():
     def item(i):
         return pystac.Item(i, None, None, datetime=None, properties={"start_datetime": "2024-06-25T00:00:00Z",

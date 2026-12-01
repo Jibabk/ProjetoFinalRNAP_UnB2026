@@ -40,7 +40,7 @@ def test_download_writes_only_pending_recortes(tmp_path, monkeypatch, capsys):
     by_date = {day: {"029030": _fake_item("S2-16D_V2_029030_20240625", data_cfg)}}
     reads = []
 
-    def fake_read_mosaic(hrefs, bounds, g, fill):
+    def fake_read_mosaic(hrefs, bounds, g, fill, **_kw):
         # valor determinado pela posição absoluta do pixel, para conferir o deslocamento de cada recorte
         reads.append((hrefs[0].rsplit("/", 1)[1], bounds))
         h, w = round((bounds[3] - bounds[1]) / g.res), round((bounds[2] - bounds[0]) / g.res)
@@ -86,7 +86,7 @@ def test_download_union_box_offsets_with_all_pending(tmp_path, monkeypatch, pair
     by_date = {date(2024, 6, 25): {"029030": _fake_item("S2-16D_V2_029030_20240625", data_cfg)}}
     reads = []
 
-    def fake_read_mosaic(hrefs, bounds, g, fill):
+    def fake_read_mosaic(hrefs, bounds, g, fill, **_kw):
         name = hrefs[0].rsplit("/", 1)[1]
         reads.append((name, bounds))
         h, w = round((bounds[3] - bounds[1]) / g.res), round((bounds[2] - bounds[0]) / g.res)
@@ -126,7 +126,7 @@ def test_download_uncovered_pixels_are_invalid(tmp_path, monkeypatch):
     by_date = {date(2024, 6, 25): {"029030": _fake_item("S2-16D_V2_029030_20240625", data_cfg)}}
     fills = {}
 
-    def fake_read_mosaic(hrefs, bounds, g, fill):
+    def fake_read_mosaic(hrefs, bounds, g, fill, **_kw):
         name = hrefs[0].rsplit("/", 1)[1]
         fills[name] = fill
         dtype = {"SCL.tif": np.uint8, "CLEAROB.tif": np.uint8}.get(name, np.int16)
@@ -147,11 +147,12 @@ def test_cube_dir_defaults_are_separate():
     assert dl.default_cube_dir("extrema", data_cfg).name == "cube"
 
 
-def _write_half_tiles(root, rec, grid, data_cfg, dtypes, values):
+def _write_half_tiles(root, rec, grid, data_cfg, dtypes, values, nogeo=()):
     """Dois tiles sintéticos (oeste e leste, 112 px cada) que cobrem o recorte, um COG por camada.
 
     ``dtypes[camada] = (dtype_oeste, dtype_leste)`` e ``values[camada] = (valor_oeste, valor_leste)``;
     as camadas não citadas usam int16 e o valor 1. Devolve ``{tile: Item}`` com hrefs locais.
+    Os pares ``(tile, camada)`` de ``nogeo`` saem sem CRS nem transformação, como o B03 de 2017-06-10.
     """
     half = grid.size_px // 2
     tiles = {}
@@ -163,8 +164,10 @@ def _write_half_tiles(root, rec, grid, data_cfg, dtypes, values):
             value = values.get(name, (1, 1))[side]
             path = root / f"{tile}_{name}.tif"
             x0 = rec.bounds[0] + side * half * grid.res
+            geo = {} if (tile, name) in nogeo else {
+                "crs": grid.crs, "transform": Affine(grid.res, 0, x0, 0, -grid.res, rec.bounds[3])}
             with rasterio.open(path, "w", driver="GTiff", height=grid.size_px, width=half, count=1, dtype=dtype,
-                               crs=grid.crs, transform=Affine(grid.res, 0, x0, 0, -grid.res, rec.bounds[3])) as dst:
+                               **geo) as dst:
                 dst.write(np.full((grid.size_px, half), value, dtype), 1)
             item.add_asset(name, pystac.Asset(href=str(path)))
         tiles[tile] = item
@@ -205,12 +208,39 @@ def test_download_mixed_cog_dtypes_end_to_end(tmp_path, layers):
     assert g["valid"][0].all()  # SCL 4/5 e CLEAROB > 0 em ambos os lados
 
 
+def test_main_inherits_georef_of_nogeo_band_and_warns(tmp_path, monkeypatch, capsys):
+    """B03 do tile leste sem CRS: ``main`` herda a georreferência do irmão, avisa e gera o mesmo cubo."""
+    data_cfg, aoi_cfg = load_config("configs/data.yaml"), load_config("configs/aoi.yaml")
+    grid = Grid.from_config(data_cfg)
+    (rec,), _, _ = dl.select_recortes("mini", data_cfg, aoi_cfg, grid)
+    values = {"SCL": (4, 4), "CLEAROB": (1, 1), "PROVENANCE": (180, 181), "B03": (300, 400), "B01": (100, 200)}
+    day = date(2024, 6, 25)
+    args = ["--aoi", "mini", "--start", "2024-06-25", "--end", "2024-06-25"]
+    cubes, outs, tile_sets = {}, {}, {}
+    for label, nogeo in (("geo", ()), ("nogeo", (("030030", "B03"),))):
+        src = tmp_path / f"src_{label}"
+        src.mkdir()
+        tile_sets[label] = _write_half_tiles(src, rec, grid, data_cfg, {}, values, nogeo=nogeo)
+        monkeypatch.setattr(dl, "search_items", lambda cfg, bbox, start, end, t=tile_sets[label]: list(t.values()))
+        assert dl.main([*args, "--cube-dir", str(tmp_path / label)]) == 0
+        outs[label] = capsys.readouterr().out
+        cubes[label] = zarr.open_group(tmp_path / label / f"{rec.id}.zarr", mode="r")
+
+    bad_href = tile_sets["nogeo"]["030030"].assets["B03"].href
+    assert f"WARN nogeo {day.isoformat()} {bad_href}\n" in outs["nogeo"]
+    assert outs["nogeo"].count("WARN nogeo") == 1 and "WARN" not in outs["geo"]
+    half = grid.size_px // 2
+    assert (cubes["nogeo"]["x"][0, 2, :, half:] == 400).all()  # B03 leste: valor do COG sem CRS, no lugar certo
+    for k in ("x", "valid", "doy", "date", "done"):
+        assert np.array_equal(cubes["nogeo"][k][:], cubes["geo"][k][:]), k
+
+
 def _dated_items(data_cfg, days):
     return [_fake_item(f"S2-16D_V2_029030_{d:%Y%m%d}", data_cfg) for d in days]
 
 
 def _fake_reader(calls, fail_on=None):
-    def fake_read_mosaic(hrefs, bounds, g, fill):
+    def fake_read_mosaic(hrefs, bounds, g, fill, **_kw):
         day = hrefs[0].split("/")[2][-8:]  # mem://<item_id>/<nome>.tif
         if fail_on is not None and day == fail_on:
             raise ValueError(f"mixed dtype across COGs: int16 and uint8 ({hrefs[0]})")
