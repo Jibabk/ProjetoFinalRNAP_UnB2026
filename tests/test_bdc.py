@@ -55,6 +55,29 @@ def test_to_dn_uint16_rejects_float():
         to_dn_uint16(np.zeros(3, np.float32))
 
 
+def test_to_dn_uint16_accepts_promoted_int32():
+    """int16 + uint16 promove para int32 na leitura do mosaico; o valor decide, não o dtype."""
+    out = to_dn_uint16(np.array([0, 10000, 40000, 65535], np.int32))
+    assert out.dtype == np.uint16 and out.tolist() == [0, 10000, 40000, 65535]
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.int64, np.uint8, np.uint32, np.uint64])
+def test_to_dn_uint16_accepts_any_integer_dtype(dtype):
+    out = to_dn_uint16(np.array([0, 7, 255], dtype))
+    assert out.dtype == np.uint16 and out.tolist() == [0, 7, 255]
+
+
+def test_to_dn_uint16_rejects_negative_in_wider_dtype():
+    with pytest.raises(ValueError, match="negative DN"):
+        to_dn_uint16(np.array([5, -1], np.int32))
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.uint32, np.int64])
+def test_to_dn_uint16_rejects_above_65535(dtype):
+    with pytest.raises(ValueError, match="65535"):
+        to_dn_uint16(np.array([1, 65536], dtype))
+
+
 def test_valid_mask_rules():
     bands = np.full((12, 1, 6), 100, np.uint16)
     bands[3, 0, 5] = 0
@@ -63,6 +86,30 @@ def test_valid_mask_rules():
     assert valid_mask(bands, scl, clear, [0, 1, 3, 8, 9, 10]).tolist() == [
         [True, False, False, False, True, False]
     ]
+
+
+def test_valid_mask_accepts_promoted_dtypes():
+    """SCL e CLEAROB chegam promovidos (int16) quando os tiles diferem em dtype."""
+    bands = np.full((12, 1, 6), 100, np.uint16)
+    bands[3, 0, 5] = 0
+    scl = np.array([[4, 8, 4, 0, 5, 4]], np.int16)
+    clear = np.array([[1, 1, 0, 1, 2, 1]], np.int16)
+    assert valid_mask(bands, scl, clear, [0, 1, 3, 8, 9, 10]).tolist() == [
+        [True, False, False, False, True, False]
+    ]
+
+
+@pytest.mark.parametrize("dtype", [np.int32, np.uint32, np.int64, np.uint16])
+def test_doy_from_provenance_wider_dtype_does_not_wrap(dtype):
+    """65537 virado para int16 daria 1: o intervalo é checado antes do cast."""
+    values = [1, 366, 367, 65535]
+    if np.dtype(dtype).kind == "i":
+        values += [-1, -65535]
+    if np.dtype(dtype).itemsize > 2:
+        values += [65537]
+    out = doy_from_provenance(np.array(values, dtype))
+    expected = [v if 1 <= v <= 366 else -1 for v in values]
+    assert out.dtype == np.int16 and out.tolist() == expected
 
 
 def test_doy_from_provenance_nodata():
@@ -162,14 +209,85 @@ def test_read_mosaic_offsets(tmp_path):
     assert out4.dtype == np.int16 and (out4 == -1).all() and out4.shape == (10, 10)
 
 
-def test_read_mosaic_rejects_mixed_dtypes(tmp_path):
+def _bounds_100(grid):
+    return (grid.origin_x, grid.origin_y - 1000, grid.origin_x + 2000, grid.origin_y)  # 100x200 px
+
+
+def test_read_mosaic_promotes_int16_uint8_to_int16(tmp_path):
+    _, _, grid = _cfgs()
+    a, b = tmp_path / "a.tif", tmp_path / "b.tif"
+    _write_tif(a, np.full((100, 100), 4, np.int16), grid.origin_x, grid.origin_y, grid.res, grid.crs, "int16")
+    _write_tif(b, np.full((100, 100), 255, np.uint8), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs, "uint8")
+    out = read_mosaic([str(a), str(b)], _bounds_100(grid), grid, fill=-1)
+    assert out.dtype == np.int16 and out.shape == (100, 200)
+    assert (out[:, :100] == 4).all() and (out[:, 100:] == 255).all()
+
+
+def test_read_mosaic_promotes_int16_uint16_to_int32_preserving_values(tmp_path):
+    _, _, grid = _cfgs()
+    a, b = tmp_path / "a.tif", tmp_path / "b.tif"
+    _write_tif(a, np.full((100, 100), 32000, np.int16), grid.origin_x, grid.origin_y, grid.res, grid.crs, "int16")
+    _write_tif(b, np.full((100, 100), 40000, np.uint16), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs, "uint16")
+    out = read_mosaic([str(b), str(a)], _bounds_100(grid), grid, fill=0)  # a ordem dos hrefs não muda o dtype
+    assert out.dtype == np.int32
+    assert (out[:, :100] == 32000).all() and (out[:, 100:] == 40000).all()
+
+
+def test_read_mosaic_dtype_does_not_depend_on_window(tmp_path):
+    """O dtype comum inclui os COGs que não intersectam a janela: o resultado é consistente entre janelas."""
+    _, _, grid = _cfgs()
+    a, b = tmp_path / "a.tif", tmp_path / "b.tif"
+    _write_tif(a, np.full((100, 100), 5, np.int16), grid.origin_x, grid.origin_y, grid.res, grid.crs, "int16")
+    _write_tif(b, np.full((100, 100), 6, np.uint16), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs, "uint16")
+    only_a = (grid.origin_x, grid.origin_y - 500, grid.origin_x + 500, grid.origin_y)  # b não intersecta
+    out = read_mosaic([str(a), str(b)], only_a, grid, fill=0)
+    assert out.dtype == np.int32 and (out == 5).all()
+
+
+def test_read_mosaic_same_dtype_unchanged(tmp_path):
+    _, _, grid = _cfgs()
+    a = tmp_path / "a.tif"
+    _write_tif(a, np.full((100, 100), 9, np.uint16), grid.origin_x, grid.origin_y, grid.res, grid.crs, "uint16")
+    out = read_mosaic([str(a)], (grid.origin_x, grid.origin_y - 500, grid.origin_x + 500, grid.origin_y), grid, fill=0)
+    assert out.dtype == np.uint16
+
+
+def test_read_mosaic_rejects_lossy_promotion(tmp_path):
+    """uint64 + int16 só cabe em float64, que perde inteiros grandes: ValueError com o href."""
     _, _, grid = _cfgs()
     a, b = tmp_path / "a.tif", tmp_path / "b.tif"
     _write_tif(a, np.ones((100, 100)), grid.origin_x, grid.origin_y, grid.res, grid.crs, "int16")
-    _write_tif(b, np.ones((100, 100)), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs, "uint16")
-    bounds = (grid.origin_x, grid.origin_y - 100, grid.origin_x + 100, grid.origin_y)
-    with pytest.raises(ValueError, match="dtype"):
-        read_mosaic([str(a), str(b)], bounds, grid, fill=0)
+    try:
+        _write_tif(b, np.ones((100, 100)), grid.origin_x + 1000, grid.origin_y, grid.res, grid.crs, "uint64")
+    except Exception:
+        pytest.skip("this GDAL cannot write uint64 GeoTIFFs; covered by test_common_dtype_rejects_float_promotion")
+    with pytest.raises(ValueError, match="mixed dtype") as exc:
+        read_mosaic([str(a), str(b)], _bounds_100(grid), grid, fill=0)
+    assert "b.tif" in str(exc.value) or "a.tif" in str(exc.value)
+
+
+def test_common_dtype_rejects_float_promotion():
+    from terrafm_temporal.data.bdc import _common_int_dtype
+
+    assert _common_int_dtype([np.dtype("int16"), np.dtype("uint8")], ["h1", "h2"]) == np.int16
+    assert _common_int_dtype([np.dtype("int16"), np.dtype("uint16")], ["h1", "h2"]) == np.int32
+    with pytest.raises(ValueError, match="mixed dtype") as exc:
+        _common_int_dtype([np.dtype("int16"), np.dtype("uint64")], ["h1", "h2"])
+    assert "h2" in str(exc.value)
+    with pytest.raises(ValueError, match="mixed dtype"):
+        _common_int_dtype([np.dtype("int16"), np.dtype("float32")], ["h1", "h2"])
+
+
+def test_read_mosaic_rejects_fill_not_representable(tmp_path):
+    _, _, grid = _cfgs()
+    a = tmp_path / "a.tif"
+    _write_tif(a, np.ones((100, 100)), grid.origin_x, grid.origin_y, grid.res, grid.crs, "uint16")
+    with pytest.raises(ValueError, match="fill"):
+        read_mosaic([str(a)], _bounds_100(grid), grid, fill=-1)
+    b = tmp_path / "b.tif"
+    _write_tif(b, np.ones((100, 100)), grid.origin_x, grid.origin_y, grid.res, grid.crs, "uint8")
+    with pytest.raises(ValueError, match="fill"):
+        read_mosaic([str(b)], _bounds_100(grid), grid, fill=256)
 
 
 def test_read_mosaic_rejects_other_resolution(tmp_path):

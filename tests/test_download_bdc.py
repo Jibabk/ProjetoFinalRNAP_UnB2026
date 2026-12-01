@@ -5,8 +5,10 @@ from datetime import date
 import numpy as np
 import pystac
 import pytest
+import rasterio
 import torch
 import zarr
+from rasterio.transform import Affine
 
 from terrafm_temporal.data.bdc import create_cube, write_date
 from terrafm_temporal.data.tiling import Grid
@@ -143,6 +145,145 @@ def test_cube_dir_defaults_are_separate():
     assert dl.default_cube_dir("mini", data_cfg) != dl.default_cube_dir("extrema", data_cfg)
     assert dl.default_cube_dir("mini", data_cfg).name == "cube_mini"
     assert dl.default_cube_dir("extrema", data_cfg).name == "cube"
+
+
+def _write_half_tiles(root, rec, grid, data_cfg, dtypes, values):
+    """Dois tiles sintéticos (oeste e leste, 112 px cada) que cobrem o recorte, um COG por camada.
+
+    ``dtypes[camada] = (dtype_oeste, dtype_leste)`` e ``values[camada] = (valor_oeste, valor_leste)``;
+    as camadas não citadas usam int16 e o valor 1. Devolve ``{tile: Item}`` com hrefs locais.
+    """
+    half = grid.size_px // 2
+    tiles = {}
+    for tile, side in (("029030", 0), ("030030", 1)):
+        item = pystac.Item(f"S2-16D_V2_{tile}_20240625", None, None, datetime=None,
+                           properties={"start_datetime": "2024-06-25T00:00:00Z", "end_datetime": "2024-07-10T00:00:00Z"})
+        for name in data_cfg["bdc"]["bands"] + ["SCL", "CLEAROB", "PROVENANCE"]:
+            dtype = dtypes.get(name, ("int16", "int16"))[side]
+            value = values.get(name, (1, 1))[side]
+            path = root / f"{tile}_{name}.tif"
+            x0 = rec.bounds[0] + side * half * grid.res
+            with rasterio.open(path, "w", driver="GTiff", height=grid.size_px, width=half, count=1, dtype=dtype,
+                               crs=grid.crs, transform=Affine(grid.res, 0, x0, 0, -grid.res, rec.bounds[3])) as dst:
+                dst.write(np.full((grid.size_px, half), value, dtype), 1)
+            item.add_asset(name, pystac.Asset(href=str(path)))
+        tiles[tile] = item
+    return tiles
+
+
+@pytest.mark.parametrize("layers", [
+    # SCL uint8 num tile e int16 no outro (o caso real de 2017-05-09)
+    {"dtypes": {"SCL": ("uint8", "int16")}, "values": {"SCL": (4, 5)}},
+    # CLEAROB e PROVENANCE com dtypes diferentes
+    {"dtypes": {"CLEAROB": ("uint8", "int16"), "PROVENANCE": ("int16", "int16")}, "values": {"CLEAROB": (1, 2)}},
+    # bandas int16 num tile e uint16 no outro, com DN acima de 32767 (não pode dar a volta)
+    {"dtypes": {f"B{b}": ("int16", "uint16") for b in ["01", "02", "03", "04", "05", "06", "07", "08", "8A", "09", "11", "12"]},
+     "values": {f"B{b}": (100, 40000) for b in ["01", "02", "03", "04", "05", "06", "07", "08", "8A", "09", "11", "12"]}},
+])
+def test_download_mixed_cog_dtypes_end_to_end(tmp_path, layers):
+    """O caminho completo (read_mosaic real, sem monkeypatch) com dtypes distintos entre tiles."""
+    data_cfg = load_config("configs/data.yaml")
+    grid = Grid.from_config(data_cfg)
+    rec = grid.recorte(50, 45)
+    src = tmp_path / "src"
+    src.mkdir()
+    values = {"SCL": (4, 4), "CLEAROB": (1, 1), "PROVENANCE": (180, 181), **layers["values"]}
+    for name in ("B01", "B04", "B12"):
+        values.setdefault(name, (100, 200))
+    tiles = _write_half_tiles(src, rec, grid, data_cfg, layers["dtypes"], values)
+    day = date(2024, 6, 25)
+    assert dl.download([rec], {day: tiles}, tmp_path / "cube", data_cfg, grid) == 1
+
+    g = zarr.open_group(tmp_path / "cube" / f"{rec.id}.zarr", mode="r")
+    half = grid.size_px // 2
+    assert g["x"].dtype == np.uint16 and g["done"][:].all() and g["doy"].dtype == np.int16
+    for i, band in enumerate(data_cfg["bdc"]["bands"]):
+        w, e = values.get(band, (1, 1))
+        assert (g["x"][0, i, :, :half] == w).all() and (g["x"][0, i, :, half:] == e).all(), band
+    w_doy, e_doy = values["PROVENANCE"]
+    assert (g["doy"][0, :, :half] == w_doy).all() and (g["doy"][0, :, half:] == e_doy).all()
+    assert g["valid"][0].all()  # SCL 4/5 e CLEAROB > 0 em ambos os lados
+
+
+def _dated_items(data_cfg, days):
+    return [_fake_item(f"S2-16D_V2_029030_{d:%Y%m%d}", data_cfg) for d in days]
+
+
+def _fake_reader(calls, fail_on=None):
+    def fake_read_mosaic(hrefs, bounds, g, fill):
+        day = hrefs[0].split("/")[2][-8:]  # mem://<item_id>/<nome>.tif
+        if fail_on is not None and day == fail_on:
+            raise ValueError(f"mixed dtype across COGs: int16 and uint8 ({hrefs[0]})")
+        calls.append(day)
+        h, w = round((bounds[3] - bounds[1]) / g.res), round((bounds[2] - bounds[0]) / g.res)
+        name = hrefs[0].rsplit("/", 1)[1]
+        if name == "SCL.tif":
+            return np.full((h, w), 4, np.uint8)
+        if name == "CLEAROB.tif":
+            return np.ones((h, w), np.uint8)
+        if name == "PROVENANCE.tif":
+            return np.full((h, w), 100, np.int16)
+        return np.full((h, w), 1000 + int(day[-2:]), np.int16)
+    return fake_read_mosaic
+
+
+DAYS = [date(2024, 6, 25), date(2024, 7, 11), date(2024, 7, 27)]
+
+
+def test_main_reopens_partial_cube_without_recreating(tmp_path, monkeypatch, capsys):
+    """Cubo parcial (datas 0 e 2 feitas, 1 pendente): main reabre, imprime SKIP e só grava a pendente."""
+    data_cfg = load_config("configs/data.yaml")
+    grid = Grid.from_config(data_cfg)
+    (rec,), _, _ = dl.select_recortes("mini", data_cfg, load_config("configs/aoi.yaml"), grid)
+    g = create_cube(tmp_path / f"{rec.id}.zarr", DAYS, 224)
+    rng = np.random.default_rng(0)
+    for t in (0, 2):
+        write_date(g, t, rng.integers(1, 9000, (12, 224, 224)).astype(np.uint16), rng.random((224, 224)) > 0.5,
+                   rng.integers(1, 366, (224, 224)).astype(np.int16))
+    before = {k: g[k][:].copy() for k in ("x", "valid", "doy", "date", "done")}
+    assert before["done"].tolist() == [True, False, True]
+
+    calls = []
+    monkeypatch.setattr(dl, "search_items", lambda cfg, bbox, start, end: _dated_items(data_cfg, DAYS))
+    monkeypatch.setattr(dl, "read_mosaic", _fake_reader(calls))
+    assert dl.main(["--aoi", "mini", "--start", "2024-06-25", "--end", "2024-07-27", "--cube-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "SKIP 2024-06-25" in out and "SKIP 2024-07-27" in out
+    assert out.count("DATE ") == 1 and "DATE 2024-07-11 recortes=1" in out and "DONE n_dates=3" in out
+
+    after = zarr.open_group(tmp_path / f"{rec.id}.zarr", mode="r")
+    assert after["done"][:].all() and (after["date"][:] == before["date"]).all()  # mesmo eixo: não recriado
+    for t in (0, 2):  # byte a byte iguais
+        assert (after["x"][t] == before["x"][t]).all() and (after["valid"][t] == before["valid"][t]).all()
+        assert (after["doy"][t] == before["doy"][t]).all()
+    assert (after["x"][1] == 1011).all() and (after["doy"][1] == 100).all() and after["valid"][1].all()
+    assert set(calls) == {"20240711"}  # só a data pendente foi lida
+
+
+def test_main_resumes_after_failure_in_middle_date(tmp_path, monkeypatch, capsys):
+    """O cenário do bug: a 2ª data falha (dtype misto); depois da correção, a rodada seguinte retoma dali."""
+    data_cfg = load_config("configs/data.yaml")
+    grid = Grid.from_config(data_cfg)
+    (rec,), _, _ = dl.select_recortes("mini", data_cfg, load_config("configs/aoi.yaml"), grid)
+    args = ["--aoi", "mini", "--start", "2024-06-25", "--end", "2024-07-27", "--cube-dir", str(tmp_path)]
+    monkeypatch.setattr(dl, "search_items", lambda cfg, bbox, start, end: _dated_items(data_cfg, DAYS))
+
+    monkeypatch.setattr(dl, "read_mosaic", _fake_reader([], fail_on="20240711"))
+    with pytest.raises(ValueError, match="mixed dtype"):
+        dl.main(args)
+    capsys.readouterr()
+    g = zarr.open_group(tmp_path / f"{rec.id}.zarr", mode="r")
+    assert g["done"][:].tolist() == [True, False, False]
+    first = g["x"][0].copy()
+
+    calls = []
+    monkeypatch.setattr(dl, "read_mosaic", _fake_reader(calls))
+    assert dl.main(args) == 0
+    out = capsys.readouterr().out
+    assert "SKIP 2024-06-25" in out and out.count("DATE ") == 2
+    after = zarr.open_group(tmp_path / f"{rec.id}.zarr", mode="r")
+    assert after["done"][:].all() and (after["x"][0] == first).all()
+    assert set(calls) == {"20240711", "20240727"}
 
 
 # --- rede ---------------------------------------------------------------------

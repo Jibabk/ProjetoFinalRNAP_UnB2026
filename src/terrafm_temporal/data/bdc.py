@@ -2,12 +2,15 @@
 
 O cubo guarda o DN bruto (sem a escala 1e-4) na grade BDC_SM_V2, sem reprojetar.
 Os COGs do BDC estão em int16, embora o STAC declare uint16; a conversão para uint16
-passa sempre por :func:`to_dn_uint16`, que recusa valores negativos.
+passa sempre por :func:`to_dn_uint16`, que recusa valores negativos. O dtype também pode variar
+entre tiles de uma mesma composição (ex.: SCL uint8 num tile e int16 noutro, em 2017-05-09);
+:func:`read_mosaic` promove para o tipo inteiro comum, sem perda.
 """
 from __future__ import annotations
 
 import datetime as dt
 import re
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -56,13 +59,37 @@ def _as_int(v: float, what: str) -> int:
     return int(r)
 
 
+def _common_int_dtype(dtypes: list[np.dtype], hrefs: list[str]) -> np.dtype:
+    """Tipo comum (``np.result_type``) de ``dtypes``; só aceita promoção sem perda, isto é, inteira.
+
+    Dtypes iguais passam como estão. Com dtypes diferentes, um resultado que não seja inteiro
+    (ex.: uint64 + int16 -> float64) perderia informação e levanta ``ValueError``; a mensagem cita
+    os dtypes e o href do primeiro COG que diverge do primeiro.
+    """
+    first = np.dtype(dtypes[0])
+    odd = next((i for i, d in enumerate(dtypes) if np.dtype(d) != first), None)
+    if odd is None:
+        return first
+    common = np.result_type(*dtypes)
+    if common.kind not in "iu":
+        raise ValueError(
+            f"mixed dtype across COGs: {first} and {np.dtype(dtypes[odd])} would promote to {common}, "
+            f"which is lossy ({hrefs[odd]})"
+        )
+    return common
+
+
 def read_mosaic(hrefs: list[str], bounds: tuple, grid: Grid, fill: int) -> np.ndarray:
     """Monta a matriz (H, W) de ``bounds`` a partir de COGs na grade ``grid``.
 
     De cada COG lê só a interseção com ``bounds`` e a coloca no deslocamento de pixel
-    correspondente (exato, porque a grade é contínua). O que nenhum COG cobre fica com
-    ``fill``. O dtype é o bruto dos COGs; dtypes diferentes levantam ``ValueError``.
-    Deve rodar dentro de ``rasterio.Env(**bdc_cfg["gdal_env"])``.
+    correspondente (exato, porque a grade é contínua). O que nenhum COG cobre fica com ``fill``.
+
+    O dtype do resultado é o tipo inteiro comum (``np.result_type``) de **todos** os COGs de
+    ``hrefs``, inclusive os que não intersectam ``bounds``: assim o dtype não depende da janela
+    pedida. Exemplos: int16 + uint8 -> int16; int16 + uint16 -> int32 (valores preservados).
+    Se a promoção não for inteira (ex.: uint64 + int16 -> float64), ou se ``fill`` não couber no
+    tipo comum, levanta ``ValueError``. Deve rodar dentro de ``rasterio.Env(**bdc_cfg["gdal_env"])``.
     """
     if not hrefs:
         raise ValueError("no hrefs to read")
@@ -71,16 +98,19 @@ def read_mosaic(hrefs: list[str], bounds: tuple, grid: Grid, fill: int) -> np.nd
     width = _as_int((xmax - xmin) / res, "bounds width")
     height = _as_int((ymax - ymin) / res, "bounds height")
 
-    out: np.ndarray | None = None
-    for href in hrefs:
-        with rasterio.open(href) as src:
-            if out is None:
-                out = np.full((height, width), fill, dtype=src.dtypes[0])
-            elif np.dtype(src.dtypes[0]) != out.dtype:
-                raise ValueError(f"mixed dtype across COGs: {out.dtype} and {src.dtypes[0]} ({href})")
+    with ExitStack() as stack:
+        srcs = [stack.enter_context(rasterio.open(h)) for h in hrefs]
+        for href, src in zip(hrefs, srcs):
             if abs(src.res[0] - res) > 1e-6 or abs(src.res[1] - res) > 1e-6:
                 raise ValueError(f"unexpected resolution {src.res} (grid: {res}) in {href}")
+        dtype = _common_int_dtype([np.dtype(src.dtypes[0]) for src in srcs], hrefs)
+        if dtype.kind in "iu":
+            info = np.iinfo(dtype)
+            if not info.min <= fill <= info.max:
+                raise ValueError(f"fill {fill} is not representable in {dtype} (COGs: {hrefs[0]} ...)")
+        out = np.full((height, width), fill, dtype=dtype)
 
+        for src in srcs:
             sb = src.bounds
             left, right = max(xmin, sb.left), min(xmax, sb.right)
             bottom, top = max(ymin, sb.bottom), min(ymax, sb.top)
@@ -97,11 +127,20 @@ def read_mosaic(hrefs: list[str], bounds: tuple, grid: Grid, fill: int) -> np.nd
 
 
 def to_dn_uint16(a: np.ndarray) -> np.ndarray:
-    """Converte int16 ou uint16 para uint16 sem perda; negativo levanta ``ValueError``."""
-    if a.dtype not in (np.int16, np.uint16):
-        raise TypeError(f"expected int16 or uint16, got {a.dtype}")
-    if a.dtype == np.int16 and a.size and a.min() < 0:
-        raise ValueError(f"negative DN found (min={int(a.min())}): cannot cast to uint16")
+    """Converte um array inteiro de qualquer largura para uint16 sem perda.
+
+    Aceita int16/uint16 e também os tipos promovidos pelo mosaico (int32 etc.): vale o valor, não
+    o dtype. Negativo levanta ``ValueError("negative DN ...")``; valor > 65535, também.
+    Float levanta ``TypeError``.
+    """
+    if a.dtype.kind not in "iu":
+        raise TypeError(f"expected an integer dtype, got {a.dtype}")
+    if a.size:
+        lo, hi = int(a.min()), int(a.max())
+        if lo < 0:
+            raise ValueError(f"negative DN found (min={lo}): cannot cast to uint16")
+        if hi > np.iinfo(np.uint16).max:
+            raise ValueError(f"DN above 65535 found (max={hi}): cannot cast to uint16")
     return a.astype(np.uint16, copy=False)
 
 
@@ -116,9 +155,15 @@ def valid_mask(bands: np.ndarray, scl: np.ndarray, clearob: np.ndarray, invalid_
 
 
 def doy_from_provenance(prov: np.ndarray) -> np.ndarray:
-    """Dia do ano (int16) a partir de ``PROVENANCE``; fora de 1..366 vira -1."""
-    p = prov.astype(np.int16)
-    return np.where((p >= 1) & (p <= 366), p, np.int16(-1)).astype(np.int16)
+    """Dia do ano (int16) a partir de ``PROVENANCE``; fora de 1..366 vira -1.
+
+    O intervalo é checado no dtype de entrada, antes do cast para int16: um inteiro mais largo
+    (ex.: int32 vindo da promoção do mosaico) não pode dar a volta (65537 -> 1).
+    """
+    out = np.full(prov.shape, -1, dtype=np.int16)
+    ok = (prov >= 1) & (prov <= 366)
+    out[ok] = prov[ok].astype(np.int16)
+    return out
 
 
 def _days(d: dt.date) -> int:

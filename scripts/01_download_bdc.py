@@ -84,7 +84,8 @@ def download(recortes: list[Recorte], by_date: dict, cube_dir: Path, data_cfg: d
                 return read_mosaic(hrefs, (xmin, ymin, xmax, ymax), grid, fill)
 
             # pixel que nenhum tile cobre: bandas 0 (nodata), CLEAROB 0, SCL 0 e PROVENANCE -1 => valid=False
-            bands = to_dn_uint16(np.stack([read(b, bdc["nodata"]) for b in bdc["bands"]]))
+            # read_mosaic pode devolver dtypes promovidos (int32, int16...); cada banda vira uint16 pelo valor
+            bands = np.stack([to_dn_uint16(read(b, bdc["nodata"])) for b in bdc["bands"]])
             scl, clearob = read("SCL", 0), read("CLEAROB", 0)
             doy = doy_from_provenance(read("PROVENANCE", _PROVENANCE_NODATA))
             valid = valid_mask(bands, scl, clearob, invalid_scl)
