@@ -297,3 +297,23 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - Abrir um COG e ler só o cabeçalho deixou o processo preso na saída (Windows, GDAL 3.12). A causa não foi investigada.
   - O tempo por data e a memória do download de Extrema não foram medidos; só o do mini-AOI (~20 s por data, 1 recorte).
   - Pré-requisitos do aluno ainda ausentes no início: GEE (P2), pacote do SICAR (P3) e exutório das Posses (P4).
+
+### [2026-12-01] Retomada da F1: Tarefas 5–6 e correção de dtypes mistos no BDC
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet` (Tarefas 5 e 6 e a correção de dtypes); revisores `general-purpose` com `sonnet`.
+- **Pedido do aluno:** retomar o plano da F1 pela Tarefa 5, com o download de Extrema rodando em segundo plano pela sessão principal; depois, corrigir com prioridade a queda do download por dtypes mistos entre COGs, sem relançá-lo.
+- **O que a IA fez:**
+  - Tarefa 5 (`28de83d`): `watershed.py` (Priority-Flood+ε, D8, acumulação, exutório, área a montante), `assign_splits` em `tiling.py`, `load_posses` e `test_zone` em `app.py`, `scripts/03_app_layers.py --step posses`, `tests/test_watershed.py` e `tests/test_split.py`;
+  - correção vinda da revisão da Tarefa 5 (`4917efe`): poligonização da máscara das Posses com conectividade 8;
+  - Tarefa 6 (`e9caabd`): `load_sicar_app` em `app.py`, `--step app` e `tests/test_app.py`, com pacote do SICAR sintético;
+  - correção prioritária (`4243abe`): `read_mosaic` aceita dtypes mistos quando a promoção é sem perda; `to_dn_uint16` aceita qualquer inteiro com checagem por valor; `doy_from_provenance` checa a faixa antes do cast; testes offline de retomada de cubo parcial e de dtypes mistos.
+- **Resultado:**
+  - suíte offline (`pytest tests -q -m "not network" -rs`), segundo o relatório do implementador da correção: `121 passed, 12 deselected, 1 warning in 54.08s`;
+  - nenhuma camada real (Posses, APP) foi gerada: dependem do P4 e do P3;
+  - o download de Extrema parou depois de 8 datas (2017-01-01 a 2017-04-23) e não foi relançado pela IA.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - O `--step posses` e o `--step app` só rodaram com dados sintéticos; os nomes reais do pacote do SICAR não foram conferidos.
+  - Uma data em que o `PROVENANCE` de todos os tiles seja sem sinal ainda faz o download parar (falha alta, antes de gravar, retomável).
+  - O aviso de depreciação do driver `Memory` do GDAL continua na suíte.
+  - As Tarefas 7–11 ficaram para a próxima retomada.
