@@ -1,0 +1,57 @@
+"""Camadas vetoriais da F1 (PLANO §3.3 e §3.5).
+
+``--step posses``: delimita a sub-bacia das Posses pelo MDE, monta a zona de teste (Posses + buffer)
+e divide os recortes de Extrema em treino, validação e teste. Grava ``posses.gpkg``,
+``test_zone.gpkg`` e ``extrema.gpkg`` em ``paths.vector`` e a tabela de recortes em ``paths.splits``.
+Saída: ``POSSES area_ha=... bbox=...`` e ``SPLIT train=... val=... test=...``.
+"""
+from __future__ import annotations
+
+import argparse
+
+from rasterio.warp import transform_bounds
+
+from terrafm_temporal.data.app import load_extrema, load_posses, test_zone
+from terrafm_temporal.data.tiling import Grid, assign_splits
+from terrafm_temporal.utils import load_config, repo_path
+
+
+def step_posses(data_cfg: dict, aoi_cfg: dict) -> None:
+    grid = Grid.from_config(data_cfg)
+    extrema = load_extrema(data_cfg, aoi_cfg)
+    posses = load_posses(data_cfg, aoi_cfg, grid)
+    zone = test_zone(posses, float(aoi_cfg["posses"]["test_buffer_m"]))
+
+    vector = repo_path(data_cfg["paths"]["vector"])
+    vector.mkdir(parents=True, exist_ok=True)
+    posses.to_file(vector / "posses.gpkg", driver="GPKG")
+    zone.to_file(vector / "test_zone.gpkg", driver="GPKG")
+    extrema.to_file(vector / "extrema.gpkg", driver="GPKG")
+
+    recortes = grid.recortes_intersecting(extrema.geometry.union_all())
+    sp = data_cfg["split"]
+    df = assign_splits(recortes, zone.geometry.union_all(), sp["val_frac"], sp["block_recortes"], sp["seed"])
+    out = repo_path(data_cfg["paths"]["splits"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out, index=False)
+
+    lon0, lat0, lon1, lat1 = transform_bounds(grid.crs, "EPSG:4326", *posses.total_bounds, densify_pts=21)
+    print(f"POSSES area_ha={posses.area_ha.iloc[0]:.1f} bbox={lon0:.5f},{lat0:.5f},{lon1:.5f},{lat1:.5f}", flush=True)
+    n = df["split"].value_counts()
+    print(f"SPLIT train={n.get('train', 0)} val={n.get('val', 0)} test={n.get('test', 0)}", flush=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--config", default="configs/data.yaml")
+    ap.add_argument("--aoi-config", default="configs/aoi.yaml")
+    ap.add_argument("--step", required=True, choices=["posses"])
+    args = ap.parse_args(argv)
+    data_cfg, aoi_cfg = load_config(args.config), load_config(args.aoi_config)
+    if args.step == "posses":
+        step_posses(data_cfg, aoi_cfg)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

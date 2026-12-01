@@ -1,15 +1,31 @@
-"""Camadas de APP (PLANO §3.5). Nesta etapa: só o limite municipal de Extrema (IBGE)."""
+"""Camadas de APP (PLANO §3.5): limite de Extrema (IBGE), sub-bacia das Posses (MDE) e zona de teste."""
 from __future__ import annotations
 
 import urllib.request
 
 import geopandas as gpd
+import numpy as np
+import rasterio
 from geopandas import GeoDataFrame
+from rasterio.enums import Resampling
+from rasterio.features import shapes
+from rasterio.transform import Affine
+from rasterio.warp import reproject, transform, transform_bounds
+from rasterio.windows import Window
+from shapely.geometry import shape
 
 from terrafm_temporal.data.tiling import Grid, to_grid_crs
+from terrafm_temporal.data.watershed import (
+    d8_flow_dir,
+    flow_accumulation,
+    priority_flood_fill,
+    snap_pour_point,
+    upstream_mask,
+)
 from terrafm_temporal.utils import repo_path
 
 _CHUNK = 1024 * 1024  # 1 MiB
+_DEM_PAD_DEG = 0.02  # folga na leitura do MDE: a caixa reprojetada ultrapassa a janela nos cantos
 
 
 def load_extrema(data_cfg: dict, aoi_cfg: dict) -> GeoDataFrame:
@@ -36,3 +52,72 @@ def load_extrema(data_cfg: dict, aoi_cfg: dict) -> GeoDataFrame:
     if gdf.crs is None:  # o IBGE devolve EPSG:4326 sem declarar o CRS
         gdf = gdf.set_crs("EPSG:4326")
     return to_grid_crs(gdf, Grid.from_config(data_cfg))
+
+
+def _read_dem_30m(data_cfg: dict, grid: Grid, bbox_deg: tuple[float, float, float, float]):
+    """Janela do MDE reprojetada para o CRS da grade em ``dem.res`` m (bilinear); devolve (array, transform).
+
+    O COG é lido só na janela (``bbox_deg`` mais ``dem.margin_deg``), dentro de ``rasterio.Env``.
+    """
+    dem = data_cfg["dem"]
+    res = float(dem["res"])
+    m = float(dem["margin_deg"])
+    west, south, east, north = bbox_deg[0] - m, bbox_deg[1] - m, bbox_deg[2] + m, bbox_deg[3] + m
+    with rasterio.Env(**data_cfg["bdc"]["gdal_env"]), rasterio.open(dem["url"]) as src:
+        p = _DEM_PAD_DEG
+        t = src.transform  # COG do Copernicus: norte para cima, sem rotação
+        c0 = max(int(np.floor((west - p - t.c) / t.a)), 0)
+        c1 = min(int(np.ceil((east + p - t.c) / t.a)), src.width)
+        r0 = max(int(np.floor((north + p - t.f) / t.e)), 0)
+        r1 = min(int(np.ceil((south - p - t.f) / t.e)), src.height)
+        win = Window(c0, r0, c1 - c0, r1 - r0)
+        arr = src.read(1, window=win).astype(np.float32)
+        src_transform, src_crs, src_nodata = t @ Affine.translation(c0, r0), src.crs, src.nodata
+
+    x0, y0, x1, y1 = transform_bounds("EPSG:4326", grid.crs, west, south, east, north, densify_pts=21)
+    x0, y1 = np.floor(x0 / res) * res, np.ceil(y1 / res) * res
+    width, height = int(np.ceil((x1 - x0) / res)), int(np.ceil((y1 - y0) / res))
+    dst_transform = Affine(res, 0, x0, 0, -res, y1)
+    out = np.full((height, width), np.nan, dtype=np.float32)
+    reproject(
+        arr, out, src_transform=src_transform, src_crs=src_crs, src_nodata=src_nodata,
+        dst_transform=dst_transform, dst_crs=grid.crs, dst_nodata=np.nan, resampling=Resampling.bilinear,
+    )
+    if np.isnan(out).all():
+        raise ValueError("DEM window has no valid pixels")
+    out[np.isnan(out)] = np.nanmax(out)  # cantos sem dado ficam como paredes, longe do exutório
+    return out, dst_transform
+
+
+def load_posses(data_cfg: dict, aoi_cfg: dict, grid: Grid) -> GeoDataFrame:
+    """Sub-bacia das Posses, delimitada pelo MDE, no CRS da grade (uma linha, coluna ``area_ha``).
+
+    Lê a janela ``ref_bbox`` + ``dem.margin_deg`` do MDE, reprojeta para a grade a ``dem.res`` m,
+    roda preenchimento, D8 e acumulação, ajusta o exutório do aluno (``outlet_lon``/``outlet_lat``)
+    à célula de maior acumulação em ``snap_radius_m`` e poligoniza o maior polígono a montante.
+    """
+    p = aoi_cfg["posses"]
+    if p["outlet_lon"] is None or p["outlet_lat"] is None:
+        raise ValueError("posses outlet not set (P4)")
+    res = float(data_cfg["dem"]["res"])
+
+    z, tr = _read_dem_30m(data_cfg, grid, tuple(p["ref_bbox"]))
+    dirs = d8_flow_dir(priority_flood_fill(z), res, res)
+    acc = flow_accumulation(dirs)
+
+    (x,), (y,) = transform("EPSG:4326", grid.crs, [p["outlet_lon"]], [p["outlet_lat"]])
+    col, row = ~tr @ (x, y)
+    row, col = int(np.floor(row)), int(np.floor(col))
+    if not (0 <= row < z.shape[0] and 0 <= col < z.shape[1]):
+        raise ValueError("posses outlet falls outside the DEM window")
+    outlet = snap_pour_point(acc, (row, col), int(round(float(p["snap_radius_m"]) / res)))
+    mask = upstream_mask(dirs, outlet)
+
+    polys = [shape(g) for g, v in shapes(mask.astype(np.uint8), mask=mask, transform=tr) if v == 1]
+    geom = max(polys, key=lambda g: g.area)
+    return GeoDataFrame({"area_ha": [geom.area / 1e4]}, geometry=[geom], crs=grid.crs)
+
+
+def test_zone(posses: GeoDataFrame, buffer_m: float) -> GeoDataFrame:
+    """Zona de teste: a sub-bacia das Posses mais ``buffer_m`` metros (PLANO §3.3), no mesmo CRS."""
+    return GeoDataFrame(geometry=[posses.geometry.union_all().buffer(buffer_m)], crs=posses.crs)

@@ -9,6 +9,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+import numpy as np
+import pandas as pd
 from geopandas import GeoDataFrame
 from rasterio.crs import CRS
 from rasterio.transform import Affine
@@ -98,3 +100,39 @@ class Grid:
 def to_grid_crs(gdf: GeoDataFrame, grid: Grid) -> GeoDataFrame:
     """Reprojeta ``gdf`` para o CRS da grade."""
     return gdf.to_crs(grid.crs_wkt)
+
+
+def assign_splits(recortes: list[Recorte], test_zone, val_frac: float, block_recortes: int, seed: int) -> pd.DataFrame:
+    """Divide os recortes em treino, validação e teste (PLANO §3.3).
+
+    - ``test``: o recorte tem interseção de área com ``test_zone`` (geometria shapely no CRS da grade).
+    - ``block``: ``b<linha//bloco><coluna//bloco>``, com ``block_recortes`` x ``block_recortes`` recortes.
+    - ``val``: blocos sem nenhum recorte de teste são embaralhados com ``default_rng(seed)`` e entram
+      inteiros em ``val`` até ``val`` somar pelo menos ``val_frac`` dos recortes que não são de teste.
+      Os demais recortes ficam em ``train``.
+    """
+    df = pd.DataFrame(
+        {
+            "recorte_id": [r.id for r in recortes],
+            "row": [r.row for r in recortes],
+            "col": [r.col for r in recortes],
+            "x_min": [r.bounds[0] for r in recortes],
+            "y_max": [r.bounds[3] for r in recortes],
+            "split": "train",
+            "block": [f"b{r.row // block_recortes:03d}{r.col // block_recortes:03d}" for r in recortes],
+        }
+    )
+    is_test = np.array([test_zone.intersection(box(*r.bounds)).area > 0 for r in recortes], dtype=bool)
+    df.loc[is_test, "split"] = "test"
+
+    n_val_target = val_frac * int((~is_test).sum())
+    candidates = sorted(set(df["block"]) - set(df.loc[is_test, "block"]))  # ordenado: independe da ordem de entrada
+    order = np.random.default_rng(seed).permutation(len(candidates))
+    val_blocks, n_val = [], 0
+    for k in order:
+        if n_val >= n_val_target:
+            break
+        val_blocks.append(candidates[k])
+        n_val += int((df["block"] == candidates[k]).sum())
+    df.loc[df["block"].isin(val_blocks), "split"] = "val"
+    return df
