@@ -12,6 +12,7 @@ from rasterio.features import shapes
 from rasterio.transform import Affine
 from rasterio.warp import reproject, transform, transform_bounds
 from rasterio.windows import Window
+from shapely import make_valid
 from shapely.geometry import shape
 
 from terrafm_temporal.data.tiling import Grid, to_grid_crs
@@ -89,6 +90,21 @@ def _read_dem_30m(data_cfg: dict, grid: Grid, bbox_deg: tuple[float, float, floa
     return out, dst_transform
 
 
+def _mask_polygon(mask: np.ndarray, transform: Affine):
+    """Poligoniza a máscara e devolve a maior componente (polígono ou multipolígono válido).
+
+    A máscara vem do fluxo D8, então a poligonização usa conectividade 8: célula ligada só pela diagonal
+    continua na bacia. O anel que se toca num vértice é inválido; ``make_valid`` o separa em partes
+    que se encontram no ponto, sem perder área.
+    """
+    polys = [
+        make_valid(shape(g))
+        for g, v in shapes(mask.astype(np.uint8), mask=mask, transform=transform, connectivity=8)
+        if v == 1
+    ]
+    return max(polys, key=lambda g: g.area)
+
+
 def load_posses(data_cfg: dict, aoi_cfg: dict, grid: Grid) -> GeoDataFrame:
     """Sub-bacia das Posses, delimitada pelo MDE, no CRS da grade (uma linha, coluna ``area_ha``).
 
@@ -113,8 +129,7 @@ def load_posses(data_cfg: dict, aoi_cfg: dict, grid: Grid) -> GeoDataFrame:
     outlet = snap_pour_point(acc, (row, col), int(round(float(p["snap_radius_m"]) / res)))
     mask = upstream_mask(dirs, outlet)
 
-    polys = [shape(g) for g, v in shapes(mask.astype(np.uint8), mask=mask, transform=tr) if v == 1]
-    geom = max(polys, key=lambda g: g.area)
+    geom = _mask_polygon(mask, tr)
     return GeoDataFrame({"area_ha": [geom.area / 1e4]}, geometry=[geom], crs=grid.crs)
 
 

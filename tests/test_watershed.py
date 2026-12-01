@@ -75,3 +75,17 @@ def test_load_posses_on_synthetic_dem(tmp_path):
     minx, miny, maxx, maxy = gdf.geometry.iloc[0].bounds
     assert gdf.geometry.iloc[0].buffer(40).contains(Point(x, y))
     assert abs(miny - y) < 100                       # o exutório fica no sul da bacia
+
+
+def test_mask_polygon_keeps_diagonal_cell():
+    """Célula ligada ao corpo só pela diagonal (conectividade D8) entra no polígono, que fica válido."""
+    from rasterio.transform import Affine
+
+    from terrafm_temporal.data.app import _mask_polygon
+
+    mask = np.zeros((6, 6), dtype=bool)
+    mask[1:4, 1:4] = True
+    mask[4, 4] = True                      # toca o corpo só no canto (3,3)-(4,4)
+    geom = _mask_polygon(mask, Affine(30.0, 0, 0.0, 0, -30.0, 180.0))
+    assert geom.is_valid
+    assert abs(geom.area - mask.sum() * 30.0 * 30.0) < 1e-6
