@@ -1,0 +1,114 @@
+"""APP do pacote SICAR e zona de teste (PLANO §3.5), sem rede."""
+import importlib.util
+import math
+import zipfile
+from pathlib import Path
+
+import geopandas as gpd
+import pytest
+from shapely.geometry import box
+
+from terrafm_temporal.data.app import load_sicar_app
+from terrafm_temporal.data.app import test_zone as make_test_zone
+from terrafm_temporal.data.tiling import Grid
+from terrafm_temporal.utils import load_config, repo_path
+
+# "Extrema" sintética: caixa em lon/lat ao redor do município, projetada para a grade BDC.
+EXTREMA_LL = box(-46.40, -23.00, -46.20, -22.80)
+
+
+@pytest.fixture(scope="module")
+def data_cfg():
+    return load_config("configs/data.yaml")
+
+
+@pytest.fixture()
+def extrema(data_cfg):
+    g = gpd.GeoDataFrame(geometry=[EXTREMA_LL], crs="EPSG:4326")
+    return g.to_crs(Grid.from_config(data_cfg).crs_wkt)
+
+
+def _write_shp_zip(zip_path: Path, stem: str, geoms, tmp: Path) -> None:
+    """Grava ``stem.shp`` (EPSG:4674) e seus arquivos auxiliares num zip."""
+    d = tmp / f"_{stem}"
+    d.mkdir(parents=True, exist_ok=True)
+    gpd.GeoDataFrame({"id": range(len(geoms))}, geometry=geoms, crs="EPSG:4674").to_file(d / f"{stem}.shp")
+    with zipfile.ZipFile(zip_path, "w") as z:
+        for f in d.iterdir():
+            z.write(f, f"pasta/{f.name}")  # dentro de uma subpasta, como nos pacotes do SICAR
+
+
+def _package(tmp_path: Path, with_app: bool = True) -> Path:
+    """Pacote falso: zip externo com AREA_IMOVEL.zip e, se pedido, APP.zip e um decoy 'APPROVED'."""
+    work = tmp_path / "work"
+    work.mkdir()
+    _write_shp_zip(work / "AREA_IMOVEL.zip", "AREA_IMOVEL", [box(-46.35, -22.95, -46.25, -22.85)], work)
+    members = [work / "AREA_IMOVEL.zip"]
+    if with_app:
+        app_polys = [
+            box(-46.36, -22.90, -46.30, -22.86),  # dentro de Extrema
+            box(-46.33, -22.88, -46.28, -22.84),  # sobrepõe a anterior: a dissolução funde as duas
+            box(-46.25, -22.90, -46.10, -22.86),  # ultrapassa o limite leste: o recorte corta
+        ]
+        _write_shp_zip(work / "APP.zip", "APP", app_polys, work)
+        _write_shp_zip(work / "APPROVED.zip", "APPROVED", [box(-46.39, -22.99, -46.38, -22.98)], work)
+        members += [work / "APP.zip", work / "APPROVED.zip"]
+    sicar = tmp_path / "sicar"
+    sicar.mkdir()
+    with zipfile.ZipFile(sicar / "pacote_SICAR.zip", "w") as z:
+        for m in members:
+            z.write(m, m.name)
+    return sicar
+
+
+def test_load_sicar_app_clips_and_dissolves(tmp_path, extrema):
+    app = load_sicar_app(_package(tmp_path), extrema)
+    assert app.crs == extrema.crs and len(app) == 1 and app.is_valid.all()
+    assert app.union_all().within(extrema.union_all().buffer(0.01))
+    # o polígono que ultrapassa o limite foi cortado; o decoy APPROVED não entrou
+    ll = app.to_crs("EPSG:4674").union_all()
+    assert ll.bounds[2] <= -46.20 + 1e-6 and ll.bounds[0] >= -46.36 - 1e-6
+    assert ll.area == pytest.approx(
+        box(-46.36, -22.90, -46.30, -22.86).union(box(-46.33, -22.88, -46.28, -22.84)).area
+        + box(-46.25, -22.90, -46.20, -22.86).area,
+        rel=1e-3,
+    )
+    assert app["area_ha"].iloc[0] == pytest.approx(app.geometry.area.iloc[0] / 1e4)
+
+
+def test_load_sicar_app_missing_layer(tmp_path, extrema):
+    with pytest.raises(FileNotFoundError, match="APP"):
+        load_sicar_app(_package(tmp_path, with_app=False), extrema)
+
+
+def test_load_sicar_app_missing_dir(tmp_path, extrema):
+    with pytest.raises(FileNotFoundError, match="no APP layer in SICAR package"):
+        load_sicar_app(tmp_path / "nao_existe", extrema)
+
+
+def test_test_zone_buffer(data_cfg):
+    grid = Grid.from_config(data_cfg)
+    tz = make_test_zone(gpd.GeoDataFrame(geometry=[box(0, 0, 1000, 1000)], crs=grid.crs), 500)
+    assert abs(tz.area.sum() - (1000 * 1000 + 4 * 1000 * 500 + math.pi * 500**2)) < 2e3
+
+
+def test_step_app_writes_gpkg(tmp_path, data_cfg, extrema, capsys):
+    """O passo ``--step app`` grava ``app.gpkg`` e imprime a linha de resumo."""
+    spec = importlib.util.spec_from_file_location("layers", repo_path("scripts/03_app_layers.py"))
+    layers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(layers)
+
+    sicar = _package(tmp_path)
+    raw = tmp_path / "raw"
+    (raw / "limites").mkdir(parents=True)
+    extrema.to_crs("EPSG:4326").to_file(raw / "limites" / "extrema_ibge.geojson", driver="GeoJSON")
+    cfg = {
+        **data_cfg,
+        "paths": {**data_cfg["paths"], "raw": str(raw), "vector": str(tmp_path / "vector")},
+        "app": {**data_cfg["app"], "sicar_dir": str(sicar)},
+    }
+    aoi_cfg = {"extrema": {"ibge_code": 3125101}}
+    layers.step_app(cfg, aoi_cfg)
+    out = capsys.readouterr().out
+    assert out.startswith("APP area_ha=") and out.strip().endswith("source=sicar")
+    assert len(gpd.read_file(tmp_path / "vector" / "app.gpkg")) == 1

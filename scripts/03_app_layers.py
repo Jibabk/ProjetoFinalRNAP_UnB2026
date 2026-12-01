@@ -4,6 +4,9 @@
 e divide os recortes de Extrema em treino, validação e teste. Grava ``posses.gpkg``,
 ``test_zone.gpkg`` e ``extrema.gpkg`` em ``paths.vector`` e a tabela de recortes em ``paths.splits``.
 Saída: ``POSSES area_ha=... bbox=...`` e ``SPLIT train=... val=... test=...``.
+
+``--step app``: lê a camada de APP do pacote SICAR (``app.sicar_dir``, zips aninhados aceitos),
+recorta para Extrema, dissolve e grava ``app.gpkg`` em ``paths.vector``. Saída: ``APP area_ha=... source=sicar``.
 """
 from __future__ import annotations
 
@@ -11,7 +14,7 @@ import argparse
 
 from rasterio.warp import transform_bounds
 
-from terrafm_temporal.data.app import load_extrema, load_posses, test_zone
+from terrafm_temporal.data.app import load_extrema, load_posses, load_sicar_app, test_zone
 from terrafm_temporal.data.tiling import Grid, assign_splits
 from terrafm_temporal.utils import load_config, repo_path
 
@@ -41,15 +44,26 @@ def step_posses(data_cfg: dict, aoi_cfg: dict) -> None:
     print(f"SPLIT train={n.get('train', 0)} val={n.get('val', 0)} test={n.get('test', 0)}", flush=True)
 
 
+def step_app(data_cfg: dict, aoi_cfg: dict) -> None:
+    extrema = load_extrema(data_cfg, aoi_cfg)
+    app = load_sicar_app(repo_path(data_cfg["app"]["sicar_dir"]), extrema)
+    vector = repo_path(data_cfg["paths"]["vector"])
+    vector.mkdir(parents=True, exist_ok=True)
+    app.to_file(vector / "app.gpkg", driver="GPKG")
+    print(f"APP area_ha={app.area_ha.iloc[0]:.1f} source=sicar", flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/data.yaml")
     ap.add_argument("--aoi-config", default="configs/aoi.yaml")
-    ap.add_argument("--step", required=True, choices=["posses"])
+    ap.add_argument("--step", required=True, choices=["posses", "app"])
     args = ap.parse_args(argv)
     data_cfg, aoi_cfg = load_config(args.config), load_config(args.aoi_config)
     if args.step == "posses":
         step_posses(data_cfg, aoi_cfg)
+    elif args.step == "app":
+        step_app(data_cfg, aoi_cfg)
     return 0
 
 

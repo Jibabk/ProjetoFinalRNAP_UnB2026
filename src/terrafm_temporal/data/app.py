@@ -1,7 +1,12 @@
 """Camadas de APP (PLANO §3.5): limite de Extrema (IBGE), sub-bacia das Posses (MDE) e zona de teste."""
 from __future__ import annotations
 
+import re
+import shutil
+import tempfile
 import urllib.request
+import zipfile
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
@@ -12,8 +17,9 @@ from rasterio.features import shapes
 from rasterio.transform import Affine
 from rasterio.warp import reproject, transform, transform_bounds
 from rasterio.windows import Window
-from shapely import make_valid
-from shapely.geometry import shape
+from shapely import get_parts, make_valid
+from shapely.geometry import MultiPolygon, Polygon, shape
+from shapely.ops import unary_union
 
 from terrafm_temporal.data.tiling import Grid, to_grid_crs
 from terrafm_temporal.data.watershed import (
@@ -26,6 +32,9 @@ from terrafm_temporal.data.watershed import (
 from terrafm_temporal.utils import repo_path
 
 _CHUNK = 1024 * 1024  # 1 MiB
+_APP_NAME = re.compile(r"^APPS?(_|\.|$)", re.IGNORECASE)  # APP.shp, APPS.shp, APP_TOPO.shp; não APPROVED.shp
+_SHP_SIDECARS = {".shp", ".shx", ".dbf", ".prj", ".cpg"}
+_SICAR_CRS = "EPSG:4674"  # SIRGAS 2000, o CRS do SICAR; vale se o .prj não existir
 _DEM_PAD_DEG = 0.02  # folga na leitura do MDE: a caixa reprojetada ultrapassa a janela nos cantos
 
 
@@ -136,3 +145,71 @@ def load_posses(data_cfg: dict, aoi_cfg: dict, grid: Grid) -> GeoDataFrame:
 def test_zone(posses: GeoDataFrame, buffer_m: float) -> GeoDataFrame:
     """Zona de teste: a sub-bacia das Posses mais ``buffer_m`` metros (PLANO §3.3), no mesmo CRS."""
     return GeoDataFrame(geometry=[posses.geometry.union_all().buffer(buffer_m)], crs=posses.crs)
+
+
+def _app_shapefiles(src: Path, workdir: Path) -> list[Path]:
+    """Acha os shapefiles de APP em ``src`` (pasta, ``.shp`` ou zip), entrando em zips aninhados.
+
+    Dos zips só se extraem os arquivos do shapefile de APP (e os zips internos), com o nome base,
+    para uma subpasta nova de ``workdir``. Os demais, como AREA_IMOVEL, não são tocados.
+    """
+    found: list[Path] = []
+    if src.is_dir():
+        for f in sorted(src.rglob("*")):
+            if f.is_file():
+                found += _app_shapefiles(f, workdir)
+    elif src.suffix.lower() == ".zip":
+        with zipfile.ZipFile(src) as z:
+            dirs: dict[str, Path] = {}
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                member = Path(info.filename)
+                ext = member.suffix.lower()
+                if ext == ".zip":
+                    inner = workdir / f"zip{len(list(workdir.iterdir()))}"
+                    inner.mkdir()
+                    target = inner / member.name  # só o nome base: evita caminhos com ".."
+                    with z.open(info) as fi, open(target, "wb") as fo:
+                        shutil.copyfileobj(fi, fo)
+                    found += _app_shapefiles(target, workdir)
+                elif ext in _SHP_SIDECARS and _APP_NAME.match(member.name):
+                    d = dirs.setdefault(str(member.parent), workdir / f"shp{len(list(workdir.iterdir()))}")
+                    d.mkdir(exist_ok=True)
+                    with z.open(info) as fi, open(d / member.name, "wb") as fo:
+                        shutil.copyfileobj(fi, fo)
+                    if ext == ".shp":
+                        found.append(d / member.name)
+    elif src.suffix.lower() == ".shp" and _APP_NAME.match(src.name):
+        found.append(src)
+    return found
+
+
+def load_sicar_app(sicar_dir: Path, extrema: GeoDataFrame) -> GeoDataFrame:
+    r"""APP do pacote SICAR, no CRS de ``extrema``, recortada ao município e dissolvida (uma linha, ``area_ha``).
+
+    Procura, em ``sicar_dir`` e dentro de zips aninhados, shapefiles cujo nome casa com
+    ``^APPS?(_|\.|$)`` (sem diferenciar maiúsculas). Shapefile sem CRS é tomado como SIRGAS 2000.
+    """
+    sicar_dir = Path(sicar_dir)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        paths = _app_shapefiles(sicar_dir, Path(tmp)) if sicar_dir.exists() else []
+        if not paths:
+            raise FileNotFoundError(f"no APP layer in SICAR package {sicar_dir}")
+        layers = []
+        for p in paths:
+            g = gpd.read_file(p)
+            layers.append(g.set_crs(_SICAR_CRS) if g.crs is None else g)
+    geoms = []
+    for g in layers:
+        geoms += list(make_valid(g.to_crs(extrema.crs).geometry.values))
+
+    clip = make_valid(extrema.geometry.union_all())
+    merged = make_valid(unary_union(geoms)).intersection(clip)
+    polys = [g for g in get_parts(merged) if isinstance(g, Polygon) and not g.is_empty]
+    if not polys:
+        raise ValueError(f"APP layer has no area inside Extrema ({len(paths)} shapefile(s) in {sicar_dir})")
+    geom = make_valid(unary_union(polys))
+    polys = [g for g in get_parts(geom) if isinstance(g, Polygon) and not g.is_empty]
+    geom = MultiPolygon(polys)
+    return GeoDataFrame({"area_ha": [geom.area / 1e4]}, geometry=[geom], crs=extrema.crs)
