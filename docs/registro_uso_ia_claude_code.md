@@ -352,3 +352,22 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - **Limitações/erros:**
   - O filtro "contém Área de Preservação Permanente" mantém 17 feições com nomes longos de topo de morro, declividade e vereda ("APP de Topos de Morro", "APP de Áreas com Declividades Superiores a 45 graus", "APP de Veredas", "APP a Recompor de Veredas"). O aluno precisa confirmar se elas entram.
   - O ajuste do GPKG ainda não foi revisado; as Tarefas 8 e 9 ficaram para a próxima retomada.
+
+### [2026-12-01] F1: Tarefa 8 e rodadas reais da APP e do MapBiomas (Tarefa 9, Passos 2 e 3)
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet` (correção do GPKG, Tarefa 8, Tarefa 9) e `general-purpose` com `sonnet` (esclarecimento de texto); revisores `general-purpose` com `sonnet`.
+- **Pedido do aluno:** retomar pela revisão do ajuste do GPKG, fazer a Tarefa 8 e a Tarefa 9 até onde os pré-requisitos permitem (P2 e P3 resolvidos; P4 pendente). O aluno confirmou que o filtro de temas mantém os 14 temas com "Área de Preservação Permanente", inclusive as APPs de topo de morro, declividade e veredas.
+- **O que a IA fez:**
+  - a revisão do ajuste do GPKG achou um erro que derrubaria a rodada real (`make_valid` levantava `GEOSException` numa feição inválida do arquivo do SICAR); correção em `d4e5460` (`make_valid(method="structure")`, só partes poligonais) com teste de regressão;
+  - Tarefa 8 (`57cb707`): `reference.py` (estratos de trajetória, sorteio estratificado com distância mínima, tabela e CSV que recusa sobrescrever) e `scripts/03b_reference_points.py`, só com testes sintéticos;
+  - Tarefa 9, Passos 2 e 3: `scripts/03_app_layers.py --step app` (log `outputs/logs/f1_app.log`) e `scripts/02_labels_mapbiomas.py` (log `outputs/logs/f1_mapbiomas.log`); `tests/test_f1_real.py` (`89d1c24`);
+  - `5cb6e74`: esclarecimento do escopo do filtro de temas em `configs/data.yaml` e no PLANO §3.5.
+- **Resultado:**
+  - `APP area_ha=1527.0 source=sicar` (em `outputs/logs/f1_app.log`); camada em `data/vector/app.gpkg`;
+  - `LABELS n_recortes=73 years=2017-2025` (em `outputs/logs/f1_mapbiomas.log`); rótulos em `data/labels/mapbiomas_c11/`, exportação em `data/raw/mapbiomas/extrema_c11_2017_2025.tif` (291 024 bytes);
+  - suíte offline (`pytest tests -q -m "not network" -rs`), rodada pelo orquestrador: `186 passed, 2 skipped, 13 deselected, 1 warning in 57.34s`; os 2 skips são os testes da zona de teste, que esperam o P4.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - A delimitação das Posses, a divisão espacial e o sorteio dos pontos não rodaram: dependem do exutório (P4).
+  - O CSV de pontos sai com os ids agrupados por estrato e com a coluna `estrato` visível, o que pode enviesar a interpretação.
+  - O download de Extrema seguiu em segundo plano, fora do controle da IA; o log mostra linhas `WARN neg` (DN −5 e −4 recortados para 1).
