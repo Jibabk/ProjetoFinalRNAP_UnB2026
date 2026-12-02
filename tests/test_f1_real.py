@@ -33,7 +33,6 @@ def _require(path, reason: str = _P4_PENDING) -> None:
         pytest.skip(reason)
 
 
-@pytest.mark.network
 def test_posses_matches_embrapa_reference():
     _require(_vector("posses.gpkg"))
     p = gpd.read_file(_vector("posses.gpkg"))
