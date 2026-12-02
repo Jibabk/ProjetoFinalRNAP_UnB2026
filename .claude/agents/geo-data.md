@@ -35,7 +35,7 @@ Você implementa a parte de dados do Projeto 2 (TerraFM-Temporal, RNAP 2026/2, U
 - **Teste = sub-bacia das Posses mais um buffer de 500 m.** Nenhum desses pixels entra no treino ou na validação.
 - Validação: ~20% dos recortes de treino, sorteados por bloco espacial e não por pixel, com semente fixa e registrada.
 - Zarr por recorte:
-  - `x[T,12,224,224]`: uint16, sem aplicar a escala 1e-4;
+  - `x[T,12,224,224]`: uint16 (convertido do int16 dos COGs por `bdc.to_dn_uint16`), sem aplicar a escala 1e-4;
   - `valid[T,224,224]`: bool;
   - `doy[T,224,224]`: int16, vindo de `PROVENANCE`;
   - `date[T]`.
@@ -46,12 +46,8 @@ Você implementa a parte de dados do Projeto 2 (TerraFM-Temporal, RNAP 2026/2, U
   - reprojeção para a grade de 10 m por vizinho mais próximo, registrando a perda de resolução (o rótulo é de 30 m).
 - Não há Sentinel-1 no BDC. Não procure.
 
-## Pendências do PLANO §9 que são suas
-Quando a tarefa chegar a elas, verifique e relate a fonte (URL):
-1. se o BDC exige token;
-2. o asset e os anos da Coleção 11 no GEE, inclusive se 2025 está coberto;
-4. a camada de APP do SICAR para Extrema e o polígono das Posses;
-6. a área do município e o número de recortes.
+## Pendências do PLANO §9
+Respondidas na F0. As partes que faltavam (APP, Posses e número de recortes) são tarefas do plano da F1.
 
 ## Rótulos de referência (PLANO §3.4)
 - Você pode gerar o sorteio estratificado dos pontos e o `data/gold/pontos_referencia.csv` com as colunas do §3.4.

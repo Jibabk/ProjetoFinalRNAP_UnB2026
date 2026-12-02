@@ -8,3 +8,18 @@ mini:
   size_px: 224
   year: 2024
   bdc_tile: "029030"
+
+extrema:
+  ibge_code: 3125101
+  years: [2017, 2025]
+  ibge_area_km2: 244.575   # Censo 2022, SIDRA 4714 (§9.6)
+
+posses:
+  outlet_lon: -46.23197    # P4 (escolha do aluno, 02/12/2026): canal das Posses no MDE, ~500 m a montante do Jaguari;
+  outlet_lat: -22.83386    # coincide com a drenagem da ANA (curso 86669614) e com APP "de Rios até 10 m" do SICAR
+  snap_radius_m: 60
+  ref_area_ha: 1196.7      # GOMES et al. 2021 (Embrapa), §9.4
+  ref_bbox: [-46.26252, -22.89421, -46.22066, -22.82964]   # 46°15'45,07"–46°13'14,37" O; 22°53'39,14"–22°49'46,71" S
+  area_tol: 0.10
+  bbox_tol_deg: 0.005
+  test_buffer_m: 500

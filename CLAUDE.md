@@ -34,14 +34,20 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
   - scripts: `conda run -n rnap --no-capture-output python scripts/<NN>_<nome>.py --config configs/<arquivo>.yaml`;
   - pesos do TerraFM-B: `conda run -n rnap --no-capture-output python scripts/00_download_weights.py --config configs/model/terrafm.yaml`;
   - testes: `conda run -n rnap --no-capture-output python -m pytest tests -q`. Sem rede, acrescente `-m "not network"`; sem GPU, `-m "not gpu"`; sem os dois, um só `-m "not network and not gpu"` (com dois `-m`, o pytest usa só o último).
+  - dados da F1, nesta ordem (logs em outputs/logs/, com mkdir -p antes): `python -u scripts/01_download_bdc.py --aoi mini|extrema`; `scripts/03_app_layers.py --step posses` e `--step app`; `scripts/02_labels_mapbiomas.py` (precisa do GEE autenticado; projeto por `earthengine set_project` ou `EE_PROJECT`); `scripts/03b_reference_points.py` (não sobrescreve o CSV).
 
 ## Fatos técnicos já verificados (não redescobrir)
 - **BDC:**
   - STAC: `https://data.inpe.br/bdc/stac/v1/`, coleção `S2-16D-2` (composições LCF de 16 dias, 10 m, de 2017-01-01 em diante, grade `BDC_SM_V2`, projeção Albers).
-  - Bandas: `B01 B02 B03 B04 B05 B06 B07 B08 B8A B09 B11 B12`, com escala 1e-4 e nodata 0. O STAC declara uint16 (`eo:bands`, DN de 0 a 10000), mas os COGs estão gravados em int16 (conferido em 25/11/2026 no item `S2-16D_V2_029030_20240625`). Converta para uint16 na leitura, depois de checar que não há negativos. `PROVENANCE` é int16 com nodata −1.
+  - Bandas: `B01 B02 B03 B04 B05 B06 B07 B08 B8A B09 B11 B12`, com escala 1e-4 e nodata 0. O STAC declara uint16 (`eo:bands`, DN de 0 a 10000), mas os COGs estão gravados em int16 (conferido em 25/11/2026 no item `S2-16D_V2_029030_20240625`). Converta para uint16 na leitura. `PROVENANCE` é int16 com nodata −1.
+  - **Inconsistências reais do BDC** (achadas no download de Extrema, 2026-12-01; o código as trata e o plano de F1 registra as decisões):
+    - **dtype misto entre tiles da mesma data:** o `SCL` de 2017-05-09 é uint8 num tile e int16 noutro. A leitura promove para o tipo inteiro comum, sem perda;
+    - **COG sem CRS:** o `B03` do tile 029029 em 2017-06-10 vem sem georreferência (pixel de 1, origem em 0,0). A leitura herda o CRS e o transform de uma banda irmã do mesmo item e registra `WARN nogeo`;
+    - **DN negativo pequeno:** DN entre −1000 e −1 vira 1 e o pixel continua válido (`WARN neg`, limite `bdc.neg_dn_clip_min` em `configs/data.yaml`); abaixo de −1000 a leitura falha. Na F1 houve 61 ocorrências distintas nos logs de `outputs/logs/f1_bdc_extrema*.log`, mais em B01 a B04.
   - Auxiliares: `SCL`, `CLEAROB` (0 = sem observação limpa) e `PROVENANCE` (dia do ano da aquisição escolhida).
   - **Não há Sentinel-1 no BDC.**
   - Os assets abrem sem token: um GET parcial de um COG respondeu 206 em 25/11/2026.
+  - Grade BDC_SM_V2: Albers (WKT em configs/data.yaml), pixel de 10 m e tiles de 10560×10560 px, com grade de pixels contínua; o tile 029029 começa em x=5686400, y=8891200. São 23 composições por ano; a última termina em 31/12. Leia com o rasterio: o odc-stac devolve float32, porque o STAC não traz raster:bands.
 - **TerraFM** (`github.com/mbzuai-oryx/TerraFM`, commit `e245c347` de 13/11/2026; pesos em `huggingface.co/MBZUAI/TerraFM`, revisão `86f62795`):
   - Licença MIT para o código e os pesos; os trechos do DINO são Apache-2.0.
   - `forward(x, is_l2a=False)` recebe **um sensor por vez** (2 canais = S1, 12 canais = S2) e devolve **só o token CLS**.
@@ -50,7 +56,7 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
   - Normalização oficial: `normalize(x, "s2_l2a")` sobre DN brutos (refletância×10000, o DN do BDC sem aplicar a escala). O README desaconselha o z-score por conjunto de dados.
   - Ordem das bandas (`S2_BANDS`): `B01…B08, B8A, B09, B11, B12`, a mesma do BDC.
   - O código público não tem a fusão S1/S2 por atenção cruzada.
-- **MapBiomas Coleção 11** (30 m, anual): 3 = Formação Florestal (alvo); 9 = Silvicultura (**não** é floresta nativa); 15 = Pastagem; 21 = Mosaico; 12 = Formação Campestre; 11 = Campo Alagado. O download pelo site está suspenso, e os dados saem pelo GEE.
+- **MapBiomas Coleção 11** (30 m, anual): 3 = Formação Florestal (alvo); 9 = Silvicultura (**não** é floresta nativa); 15 = Pastagem; 21 = Mosaico; 12 = Formação Campestre; 11 = Campo Alagado. O download pelo site está suspenso, e o bucket público respondeu 403 em 25/11/2026. Os dados saem pelo GEE, com o projeto definido por `earthengine set_project`; a variável `EE_PROJECT`, se existir, tem precedência.
 - **MambaSL** (`github.com/yoom618/MambaSL`, MIT, base TSLib) classifica a **série inteira**. Aqui, o pooling adaptativo é aplicado por janela anual.
 
 ## Registro de uso de IA (obrigatório na disciplina)

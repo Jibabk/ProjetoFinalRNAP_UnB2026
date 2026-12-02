@@ -221,3 +221,175 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - **Limitações/erros:**
   - Esta entrada foi escrita depois do push e ainda não foi commitada.
   - A entrada anterior diz "Não fez push nem merge", o que era verdade quando ela foi escrita.
+
+### [2026-11-25] Plano da Fase F1 (Dados) com a skill writing-plans
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5`, com a skill `superpowers:writing-plans` e 2 consultas à ferramenta `advisor`. Não usou subagentes.
+- **Pedido do aluno:** "escreva o plano F1 com o writing-plans". Antes disso, na mesma sessão:
+  - "pode apagar a branch local e o workspace. E liste os proximos passos";
+  - colou a saída do `conda init`.
+- **O que a IA fez:**
+  - **Limpeza:** apagou a branch local `f0-ambiente`, já incluída na `main`, e o workspace `.superpowers/sdd/2026-11-25-f0-ambiente/`, depois de conferir que ele era ignorado pelo git.
+  - **Leitura:** `docs/PLANO_IMPLEMENTACAO.md` (§0–§9), o plano da F0, os configs, o `utils.py`, os testes e o `.claude/agents/geo-data.md`.
+  - **Checagens só de leitura**, com scripts no scratchpad e o env `rnap`:
+    - **STAC do BDC:**
+      - 23 composições por tile em 2024, a última de 18/12 a 31/12;
+      - as origens dos COGs dos tiles 029029, 029030 e 030030 formam uma grade contínua de 10 m;
+      - o WKT Albers não tem EPSG.
+    - **`odc.stac.load` × leitura direta por janela:** os pixels são iguais, mas o `odc` devolve float32.
+    - **Mini-AOI:** cai no recorte `r050c045`, dentro do tile 029030, a ~9 km das Posses.
+    - **Disco:** 351 GB livres no D:.
+    - **Serviços da ANA:** `portal1.snirh.gov.br/server/rest/services/consulta_geo/BHO_Trecho_Drenagem` tem polilinhas consultáveis em GeoJSON. Uma consulta na caixa das Posses devolveu 176 trechos, sem nenhum com o nome "Posses".
+    - **Fontes de dados:**
+      - o bucket do MapBiomas responde 403 (Coleções 10 e 11);
+      - o MDE Copernicus GLO-30 no AWS responde 200, com 42695944 bytes.
+    - **`earthengine-api`:** o código mostra que `ee.Initialize()` sem projeto usa o projeto gravado por `earthengine set_project`.
+    - **D8:** uma implementação de referência (Priority-Flood+ε, D8, acumulação) confirmou as asserções do teste de duas bacias fixado no plano.
+  - **Quatro perguntas ao aluno**, com as escolhas:
+    - Posses pelo MDE;
+    - APP pelo SICAR, com o plano B da drenagem da ANA;
+    - conta GEE criada agora;
+    - download do BDC nesta máquina.
+  - **Plano:** criou `docs/superpowers/plans/2026-11-25-f1-dados.md`, com 10 tarefas e mais uma condicional (a 11).
+  - **Ajustes depois da 2ª revisão do `advisor`:**
+    - o cubo do mini-AOI vai para uma pasta separada (`data/cube_mini`); sem isso, o download de Extrema falharia no recorte `r050c045`;
+    - o teste de D8 passou a usar duas bacias, porque o teste anterior contradizia a interface;
+    - o P4 agora pede um ponto 200–300 m a montante da confluência, com ajuste de 60 m;
+    - o GEE dispensa o `setx` e o reinício do VS Code;
+    - os testes não usam mais scipy nem `affine`;
+    - a tarefa condicional virou a Tarefa 11.
+- **Resultado:** o plano da F1 está salvo e ainda não foi commitado nem aprovado.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - Um processo de checagem que leu COGs pela rede não terminou depois de imprimir tudo e foi parado. A causa não foi investigada; o plano manda acompanhar o download pela linha `DONE` do log.
+  - A escala da drenagem da ANA não está nos metadados do serviço.
+  - O tamanho do plano (~890 linhas) passa o da F0.
+  - **Interpretações da IA, que o aluno aprova junto com o plano:**
+    - um recorte que toca as Posses + 500 m vai inteiro para o teste;
+    - blocos de validação de 2×2 recortes, com semente 2026;
+    - as regras dos estratos;
+    - completar os estratos com recortes de validação;
+    - distância mínima de 60 m entre pontos;
+    - silvicultura = classe 9 em ≥ 3 anos.
+
+### [2026-11-25] Execução da F1 (Dados), Tarefas 1–4, pelo orchestrator
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development` e 1 consulta à ferramenta `advisor`. Subagentes:
+  - implementadores: `general-purpose` (Tarefa 1) e `geo-data` (Tarefas 2, 3, 4 e a rodada de correção da 4), todos com `sonnet`;
+  - revisores por tarefa e a re-revisão da Tarefa 4: `general-purpose` com `sonnet`.
+- **Pedido do aluno:** "execute o plano F1 com o orchestrator" (`docs/superpowers/plans/2026-11-25-f1-dados.md`).
+- **O que a IA fez:**
+  - criou a branch `f1-dados` e o ledger em `.superpowers/sdd/2026-11-25-f1-dados/progress.md` (fora do git);
+  - Tarefa 1 (`ffad49f`): textos de 25/11 no PLANO (§3.2, §3.3, §3.5, §5), no `CLAUDE.md` e no `.claude/agents/geo-data.md`;
+  - Tarefa 2 (`da080a2`): `configs/data.yaml` e `configs/aoi.yaml` (só acréscimos), `tiling.py` (grade `BDC_SM_V2`), `app.py` (`load_extrema`) e `tests/test_tiling.py`;
+  - Tarefa 3 (`998340c`): `bdc.py` (busca STAC, mosaico por deslocamento de pixel, `to_dn_uint16`, máscara, doy, cubo Zarr retomável) e `tests/test_bdc.py`;
+  - Tarefa 4 (`2952725`, `b29a339`): `scripts/01_download_bdc.py`, `tests/test_download_bdc.py` (com o marco C1) e o endurecimento do `create_cube` para criação interrompida;
+  - baixou o mini-AOI de 2024 em segundo plano, com log em `outputs/logs/f1_bdc_mini_2024.log`.
+- **Resultado:**
+  - `EXTREMA_RECORTES=73` (saída do teste da Tarefa 2);
+  - cubo do mini-AOI em `data/cube_mini/r050c045.zarr`: a última linha do log é `DONE n_dates=23 n_recortes=1`, das 15:29:02 às 15:37:24;
+  - o teste do marco C1 (`test_c1_cube_recorte_to_tokens`) passou com os pesos reais, segundo o relatório do implementador;
+  - suíte completa antes da rodada de correção, segundo o relatório: `93 passed`.
+  - A execução parou na parada 5 (download de Extrema). O comando foi devolvido à sessão principal. As Tarefas 5–11 ficam para a retomada.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - Processos `python.exe` órfãos dos diagnósticos da Tarefa 2 continuaram abertos e não foram encerrados pela IA.
+  - Abrir um COG e ler só o cabeçalho deixou o processo preso na saída (Windows, GDAL 3.12). A causa não foi investigada.
+  - O tempo por data e a memória do download de Extrema não foram medidos; só o do mini-AOI (~20 s por data, 1 recorte).
+  - Pré-requisitos do aluno ainda ausentes no início: GEE (P2), pacote do SICAR (P3) e exutório das Posses (P4).
+
+### [2026-12-01] Retomada da F1: Tarefas 5–6 e correção de dtypes mistos no BDC
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet` (Tarefas 5 e 6 e a correção de dtypes); revisores `general-purpose` com `sonnet`.
+- **Pedido do aluno:** retomar o plano da F1 pela Tarefa 5, com o download de Extrema rodando em segundo plano pela sessão principal; depois, corrigir com prioridade a queda do download por dtypes mistos entre COGs, sem relançá-lo.
+- **O que a IA fez:**
+  - Tarefa 5 (`28de83d`): `watershed.py` (Priority-Flood+ε, D8, acumulação, exutório, área a montante), `assign_splits` em `tiling.py`, `load_posses` e `test_zone` em `app.py`, `scripts/03_app_layers.py --step posses`, `tests/test_watershed.py` e `tests/test_split.py`;
+  - correção vinda da revisão da Tarefa 5 (`4917efe`): poligonização da máscara das Posses com conectividade 8;
+  - Tarefa 6 (`e9caabd`): `load_sicar_app` em `app.py`, `--step app` e `tests/test_app.py`, com pacote do SICAR sintético;
+  - correção prioritária (`4243abe`): `read_mosaic` aceita dtypes mistos quando a promoção é sem perda; `to_dn_uint16` aceita qualquer inteiro com checagem por valor; `doy_from_provenance` checa a faixa antes do cast; testes offline de retomada de cubo parcial e de dtypes mistos.
+- **Resultado:**
+  - suíte offline (`pytest tests -q -m "not network" -rs`), segundo o relatório do implementador da correção: `121 passed, 12 deselected, 1 warning in 54.08s`;
+  - nenhuma camada real (Posses, APP) foi gerada: dependem do P4 e do P3;
+  - o download de Extrema parou depois de 8 datas (2017-01-01 a 2017-04-23) e não foi relançado pela IA.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - O `--step posses` e o `--step app` só rodaram com dados sintéticos; os nomes reais do pacote do SICAR não foram conferidos.
+  - Uma data em que o `PROVENANCE` de todos os tiles seja sem sinal ainda faz o download parar (falha alta, antes de gravar, retomável).
+  - O aviso de depreciação do driver `Memory` do GDAL continua na suíte.
+  - As Tarefas 7–11 ficaram para a próxima retomada.
+
+### [2026-12-01] F1: Tarefa 7 e correção de COG do BDC sem georreferência
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet` (Tarefa 7 e a correção); revisor `general-purpose` com `sonnet` (correção).
+- **Pedido do aluno:** retomar a F1 pela Tarefa 7; depois, com prioridade, corrigir a nova queda do download de Extrema (COG `S2-16D_V2_029029_20170610_B03.tif` sem CRS). Política aprovada pelo aluno: um COG sem CRS e com o tamanho exato dos irmãos herda a georreferência de uma banda irmã do mesmo item, com uma linha `WARN nogeo <data> <href>` no log; qualquer outra divergência continua sendo erro.
+- **O que a IA fez:**
+  - Tarefa 7 (`8cf4d8a`): `mapbiomas.py` (`export_extrema` pelo GEE, `align_to_recorte` por vizinho mais próximo, `forest_target`, `write_labels`), `scripts/02_labels_mapbiomas.py` e `tests/test_mapbiomas.py`, só com dados sintéticos. A revisão dessa tarefa ficou pendente;
+  - correção (`4adc8b7`): `read_mosaic` herda o CRS e o transform de um irmão quando o COG não tem CRS; o script imprime `WARN nogeo`; testes offline dos casos aceitos e de erro, e um de ponta a ponta que compara o cubo com e sem o COG quebrado.
+- **Resultado:**
+  - suíte offline, segundo o relatório do implementador: `137 passed, 12 deselected, 17 warnings in 50.29s`; 16 avisos são `NotGeoreferencedWarning` dos GeoTIFFs sintéticos sem CRS;
+  - o download não foi relançado pela IA; o hash foi devolvido à sessão principal.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - A correção não foi testada contra um COG real; o implementador não conseguiu abrir o cabeçalho pela rede (o processo travou) e deixou um processo Python pendurado.
+  - A Tarefa 7 ainda não foi revisada, e `export_extrema` nunca rodou contra o GEE.
+  - O ajuste do SICAR em GPKG, a Tarefa 8 e a Tarefa 9 ficaram para a próxima retomada.
+
+### [2026-12-01] F1: SICAR em GPKG, filtro de temas da APP e DN negativo no BDC
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet`; revisores `general-purpose` com `sonnet` (Tarefa 7 e a correção do DN negativo).
+- **Pedido do aluno:** revisar a Tarefa 7; ajustar a leitura do SICAR para GPKG com o filtro de temas decidido pelo aluno; e, com prioridade, corrigir a terceira queda do download de Extrema (DN −5 em 2017-09-30) com a política aprovada: DN entre −1000 e −1 vira 1 e o pixel continua válido; abaixo de −1000 a leitura falha; uma linha `WARN neg` no log.
+- **O que a IA fez:**
+  - revisão da Tarefa 7 (`8cf4d8a`), aprovada;
+  - `de17255`: `load_sicar_app` lê GPKG (solto ou em zip), acha a camada de APP pelo nome do arquivo ou da camada, filtra `nom_tema` pelo texto configurado em `configs/data.yaml` (`app.sicar_tema_field`, `app.sicar_tema_contains`) e usa o CRS do arquivo; notas no PLANO §3.5 e no P3 do plano da F1;
+  - `a1a1bc9`: filtro local dos `NotGeoreferencedWarning` dos testes sintéticos sem CRS;
+  - `dd59776`: timeout no download do GEE e teste de registro 4326 → Albers;
+  - `06f01e1`: `clip_small_negative_dn` em `bdc.py`, chave `bdc.neg_dn_clip_min: -1000`, `WARN neg` no script, testes offline e a frase da decisão no PLANO §3.2.
+- **Resultado:**
+  - suíte offline, segundo o relatório do implementador: `162 passed, 12 deselected, 1 warning in 76.45s`;
+  - no arquivo real do SICAR, lido só em memória pelo implementador, o filtro deixa 2957 de 2975 feições, em 14 temas;
+  - o download não foi relançado pela IA; o hash foi devolvido à sessão principal.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - O filtro "contém Área de Preservação Permanente" mantém 17 feições com nomes longos de topo de morro, declividade e vereda ("APP de Topos de Morro", "APP de Áreas com Declividades Superiores a 45 graus", "APP de Veredas", "APP a Recompor de Veredas"). O aluno precisa confirmar se elas entram.
+  - O ajuste do GPKG ainda não foi revisado; as Tarefas 8 e 9 ficaram para a próxima retomada.
+
+### [2026-12-01] F1: Tarefa 8 e rodadas reais da APP e do MapBiomas (Tarefa 9, Passos 2 e 3)
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet` (correção do GPKG, Tarefa 8, Tarefa 9) e `general-purpose` com `sonnet` (esclarecimento de texto); revisores `general-purpose` com `sonnet`.
+- **Pedido do aluno:** retomar pela revisão do ajuste do GPKG, fazer a Tarefa 8 e a Tarefa 9 até onde os pré-requisitos permitem (P2 e P3 resolvidos; P4 pendente). O aluno confirmou que o filtro de temas mantém os 14 temas com "Área de Preservação Permanente", inclusive as APPs de topo de morro, declividade e veredas.
+- **O que a IA fez:**
+  - a revisão do ajuste do GPKG achou um erro que derrubaria a rodada real (`make_valid` levantava `GEOSException` numa feição inválida do arquivo do SICAR); correção em `d4e5460` (`make_valid(method="structure")`, só partes poligonais) com teste de regressão;
+  - Tarefa 8 (`57cb707`): `reference.py` (estratos de trajetória, sorteio estratificado com distância mínima, tabela e CSV que recusa sobrescrever) e `scripts/03b_reference_points.py`, só com testes sintéticos;
+  - Tarefa 9, Passos 2 e 3: `scripts/03_app_layers.py --step app` (log `outputs/logs/f1_app.log`) e `scripts/02_labels_mapbiomas.py` (log `outputs/logs/f1_mapbiomas.log`); `tests/test_f1_real.py` (`89d1c24`);
+  - `5cb6e74`: esclarecimento do escopo do filtro de temas em `configs/data.yaml` e no PLANO §3.5.
+- **Resultado:**
+  - `APP area_ha=1527.0 source=sicar` (em `outputs/logs/f1_app.log`); camada em `data/vector/app.gpkg`;
+  - `LABELS n_recortes=73 years=2017-2025` (em `outputs/logs/f1_mapbiomas.log`); rótulos em `data/labels/mapbiomas_c11/`, exportação em `data/raw/mapbiomas/extrema_c11_2017_2025.tif` (291 024 bytes);
+  - suíte offline (`pytest tests -q -m "not network" -rs`), rodada pelo orquestrador: `186 passed, 2 skipped, 13 deselected, 1 warning in 57.34s`; os 2 skips são os testes da zona de teste, que esperam o P4.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - A delimitação das Posses, a divisão espacial e o sorteio dos pontos não rodaram: dependem do exutório (P4).
+  - O CSV de pontos sai com os ids agrupados por estrato e com a coluna `estrato` visível, o que pode enviesar a interpretação.
+  - O download de Extrema seguiu em segundo plano, fora do controle da IA; o log mostra linhas `WARN neg` (DN −5 e −4 recortados para 1).
+
+### [2026-12-02] F1: Posses, pontos de referência, fechamento e revisão final da branch
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: `geo-data` com `sonnet` (Tarefa 9, Passos 1 e 4); `general-purpose` com `sonnet` (Tarefa 10, onda de correção final e revisões por tarefa); `general-purpose` com `opus` (revisão final da branch).
+- **Pedido do aluno:** fechar a F1 depois do P4: rodar as Posses e a divisão com o exutório escolhido em 2026-12-02, sortear os pontos de referência, fazer o fechamento (Tarefa 10), a revisão final e os commits; o push e o PR ficam com a sessão principal.
+- **O que a IA fez:**
+  - registrou o histórico do P4 (1º ponto falhou com 0,6 ha; exutório final no canal das Posses do MDE, escolhido pelo aluno) no PLANO §3.5 (`3812770`) e commitou o exutório (`a264660`);
+  - rodou `scripts/03_app_layers.py --step posses` e `scripts/03b_reference_points.py` (logs `outputs/logs/f1_posses.log` e `outputs/logs/f1_reference.log`; o log da tentativa falha ficou em `outputs/logs/f1_posses_run1_point1_failed.log`);
+  - Tarefa 10 (`7d48d10`): respostas da §9 (itens 4 e 6) e comandos da F1 no `CLAUDE.md`;
+  - revisão final da branch (opus): pronta para merge, sem achados críticos; onda de correção (`340d475`): o aceite das Posses passa a rodar sem rede, e a citação dos 73 recortes aponta para `outputs/logs/f1_mapbiomas.log`;
+  - conferiu o cubo de Extrema completo com um script só de leitura.
+- **Resultado:**
+  - `POSSES area_ha=1200.0 bbox=-46.26349,-22.89441,-46.22320,-22.83204` e `SPLIT train=46 val=15 test=12` (`outputs/logs/f1_posses.log`); o aceite contra a Embrapa passou;
+  - `GOLD floresta_estavel=40+0`, `nao_floresta_estavel=40+0`, `ganho=60+0`, `perda=10+10`, `silvicultura=20+0`, `app_aleatorio=20+0` (`outputs/logs/f1_reference.log`); `data/gold/pontos_referencia.csv` com 200 linhas e `y2017..y2025` vazios;
+  - cubo: 73 recortes, `x` (207, 12, 224, 224) uint16, `done` verdadeiro em 15111 de 15111; o log do download fecha com `DONE n_dates=207 n_recortes=73`;
+  - suíte completa, com rede: `201 passed, 1 warning in 107.22s`, sem skip (`outputs/logs/f1_pytest_final_fullcube.log`).
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - O exutório final não foi confirmado de forma independente; o aceite contra a Embrapa (área +0,27%, caixa até 0,004°) é a evidência.
+  - No CSV de referência, os ids saem agrupados por estrato e a coluna `estrato` fica visível, o que pode enviesar a interpretação; o arquivo está em UTF-8 sem BOM, o que pode quebrar os acentos no Excel.
+  - O log do download tem 50 linhas `WARN neg` (DN negativo recortado para 1); a F2 deve contar esses pixels por data.
+  - A execução anterior parou no limite de uso da API e foi retomada pelo ledger.
