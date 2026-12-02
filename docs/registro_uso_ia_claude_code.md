@@ -371,3 +371,25 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - A delimitação das Posses, a divisão espacial e o sorteio dos pontos não rodaram: dependem do exutório (P4).
   - O CSV de pontos sai com os ids agrupados por estrato e com a coluna `estrato` visível, o que pode enviesar a interpretação.
   - O download de Extrema seguiu em segundo plano, fora do controle da IA; o log mostra linhas `WARN neg` (DN −5 e −4 recortados para 1).
+
+### [2026-12-02] F1: Posses, pontos de referência, fechamento e revisão final da branch
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: `geo-data` com `sonnet` (Tarefa 9, Passos 1 e 4); `general-purpose` com `sonnet` (Tarefa 10, onda de correção final e revisões por tarefa); `general-purpose` com `opus` (revisão final da branch).
+- **Pedido do aluno:** fechar a F1 depois do P4: rodar as Posses e a divisão com o exutório escolhido em 2026-12-02, sortear os pontos de referência, fazer o fechamento (Tarefa 10), a revisão final e os commits; o push e o PR ficam com a sessão principal.
+- **O que a IA fez:**
+  - registrou o histórico do P4 (1º ponto falhou com 0,6 ha; exutório final no canal das Posses do MDE, escolhido pelo aluno) no PLANO §3.5 (`3812770`) e commitou o exutório (`a264660`);
+  - rodou `scripts/03_app_layers.py --step posses` e `scripts/03b_reference_points.py` (logs `outputs/logs/f1_posses.log` e `outputs/logs/f1_reference.log`; o log da tentativa falha ficou em `outputs/logs/f1_posses_run1_point1_failed.log`);
+  - Tarefa 10 (`7d48d10`): respostas da §9 (itens 4 e 6) e comandos da F1 no `CLAUDE.md`;
+  - revisão final da branch (opus): pronta para merge, sem achados críticos; onda de correção (`340d475`): o aceite das Posses passa a rodar sem rede, e a citação dos 73 recortes aponta para `outputs/logs/f1_mapbiomas.log`;
+  - conferiu o cubo de Extrema completo com um script só de leitura.
+- **Resultado:**
+  - `POSSES area_ha=1200.0 bbox=-46.26349,-22.89441,-46.22320,-22.83204` e `SPLIT train=46 val=15 test=12` (`outputs/logs/f1_posses.log`); o aceite contra a Embrapa passou;
+  - `GOLD floresta_estavel=40+0`, `nao_floresta_estavel=40+0`, `ganho=60+0`, `perda=10+10`, `silvicultura=20+0`, `app_aleatorio=20+0` (`outputs/logs/f1_reference.log`); `data/gold/pontos_referencia.csv` com 200 linhas e `y2017..y2025` vazios;
+  - cubo: 73 recortes, `x` (207, 12, 224, 224) uint16, `done` verdadeiro em 15111 de 15111; o log do download fecha com `DONE n_dates=207 n_recortes=73`;
+  - suíte completa, com rede: `201 passed, 1 warning in 107.22s`, sem skip (`outputs/logs/f1_pytest_final_fullcube.log`).
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - O exutório final não foi confirmado de forma independente; o aceite contra a Embrapa (área +0,27%, caixa até 0,004°) é a evidência.
+  - No CSV de referência, os ids saem agrupados por estrato e a coluna `estrato` fica visível, o que pode enviesar a interpretação; o arquivo está em UTF-8 sem BOM, o que pode quebrar os acentos no Excel.
+  - O log do download tem 50 linhas `WARN neg` (DN negativo recortado para 1); a F2 deve contar esses pixels por data.
+  - A execução anterior parou no limite de uso da API e foi retomada pelo ledger.
