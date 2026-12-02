@@ -111,7 +111,7 @@
 
 ### 3.6 Volume estimado
 - **Recortes:** 73 recortes de 224×224 intersectam o município (medido na F1). Isso dá 73 × 207 passos × ~1,35 MB por recorte e data ≈ **20 GB** sem compressão, e menos com Zarr comprimido.
-- **Tokens do TerraFM:** 196×768 em fp16 ≈ 0,3 MB por recorte e data, o que dá ≈ **3–5 GB**.
+- **Tokens do TerraFM:** 196×768 em fp16 ≈ 0,3 MB por recorte e data, o que deu **4,0 GB**, medidos com `du` em 2026-12-02 (4 188 735 079 bytes em `data/tokens/`, 73 recortes × 207 datas).
 - **Inferência:** ~15 mil passagens do ViT-B, alguns minutos na RTX 2070. O gargalo é o download.
 
 ---

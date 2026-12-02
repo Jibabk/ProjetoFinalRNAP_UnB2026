@@ -416,3 +416,24 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - A configuração de "fechar a tampa" do `powercfg` não pôde ser conferida.
   - Os 200 pontos de referência continuam sem interpretação; o aluno adiou a decisão sobre quem interpreta.
   - O relatório do orquestrador citou 50 avisos `WARN neg`; somando todos os logs, são 61 ocorrências distintas.
+
+### [2026-12-02] F2 Embeddings: tokens do TerraFM-B, dataset e sondagem de sanidade
+- Etapa: modelo
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orquestrador) com subagentes Claude Sonnet 5.5 (model-engineer, revisores, results-auditor)
+- Pedido do aluno: executar o plano da F2 (`docs/superpowers/plans/2026-12-02-f2-embeddings.md`): extrair os tokens de patch do TerraFM-B congelado para todas as datas do cubo de Extrema, montar o dataset de tokens e passar a sondagem linear de sanidade (§4.7); a extração completa rodou nesta máquina (GTX 1650), por decisão do aluno (P3).
+- O que a IA fez:
+  - Tarefas 1 a 6, commits `9975d29`, `7ee2205`, `8daf1a2`, `807050e`, `b1e39b6` e o de fechamento;
+  - criou `src/terrafm_temporal/data/tokens.py`, `src/terrafm_temporal/data/dataset.py`, `src/terrafm_temporal/probe.py`, `scripts/04_extract_tokens.py`, `scripts/05_sanity_probe.py`, `configs/probe.yaml` e os testes `tests/test_tokens.py`, `tests/test_extract_tokens.py`, `tests/test_dataset.py`, `tests/test_probe.py` e `tests/test_f2_real.py`; alterou `configs/data.yaml` e `src/terrafm_temporal/utils.py`;
+  - rodou a extração do mini (23 datas), a extração da data da sondagem (2024-07-27) e a sondagem; a extração completa foi rodada pela sessão principal;
+  - no fechamento, acrescentou três testes de aceite (armazéns completos, dataset por split, rodada da sondagem) e trocou a estimativa de tamanho do PLANO §3.6 pelo valor medido.
+- Resultado:
+  - mini: `RECORTE r050c045 written=23 s=6.8`;
+  - extração completa: `DONE n_recortes=73 n_dates=207` em `outputs/logs/f2_tokens_extrema.log`;
+  - sondagem: `PROBE date=2024-07-27 n_train=8947 n_val=2932 bal_acc_val=0.9112 passed=True run=...\outputs\runs\20261202-1351_sanity_probe` (`outputs/logs/f2_sanity_probe.log`);
+  - tamanho de `data/tokens/`: `4.0G` (`du -sh`), `4188735079` bytes (`du -sb`);
+  - suíte completa: `240 passed, 1 warning in 176.48s (0:02:56)`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - A primeira tentativa da extração completa travou sem erro às 14:04:57, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final tem 72 linhas `RECORTE ... written=206` e `SKIP r044c047`.
+  - No mini, a similaridade de cosseno entre fp16 e fp32 foi conferida só contra o limiar de 0,99; o valor não foi impresso.
+  - A regra de corte do §7 não foi aplicada, por decisão do aluno.
