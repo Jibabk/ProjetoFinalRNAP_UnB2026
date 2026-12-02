@@ -19,6 +19,8 @@ dl = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(dl)
 
 ARGS = ["--aoi", "mini", "--start", "2024-06-25", "--end", "2024-07-10"]
+# GeoTIFFs sintéticos sem CRS reproduzem de propósito os COGs do BDC sem georreferência; o aviso é esperado.
+NOGEO_OK = pytest.mark.filterwarnings("ignore:Dataset has no geotransform:rasterio.errors.NotGeoreferencedWarning")
 
 
 # --- sintético ----------------------------------------------------------------
@@ -208,6 +210,7 @@ def test_download_mixed_cog_dtypes_end_to_end(tmp_path, layers):
     assert g["valid"][0].all()  # SCL 4/5 e CLEAROB > 0 em ambos os lados
 
 
+@NOGEO_OK
 def test_main_inherits_georef_of_nogeo_band_and_warns(tmp_path, monkeypatch, capsys):
     """B03 do tile leste sem CRS: ``main`` herda a georreferência do irmão, avisa e gera o mesmo cubo."""
     data_cfg, aoi_cfg = load_config("configs/data.yaml"), load_config("configs/aoi.yaml")

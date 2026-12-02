@@ -25,6 +25,8 @@ from terrafm_temporal.utils import load_config
 
 MINI_ITEM_ID = "S2-16D_V2_029030_20240625"
 EAST_ITEM_ID = "S2-16D_V2_030030_20240625"
+# GeoTIFFs sintéticos sem CRS reproduzem de propósito os COGs do BDC sem georreferência; o aviso é esperado.
+NOGEO_OK = pytest.mark.filterwarnings("ignore:Dataset has no geotransform:rasterio.errors.NotGeoreferencedWarning")
 
 
 def _cfgs():
@@ -317,6 +319,7 @@ def _nogeo_setup(tmp_path, grid, broken_shape=(100, 100)):
     return west, east_bad, east_sib
 
 
+@NOGEO_OK
 def test_read_mosaic_inherits_georef_from_sibling(tmp_path):
     _, _, grid = _cfgs()
     west, east_bad, east_sib = _nogeo_setup(tmp_path, grid)
@@ -333,6 +336,7 @@ def test_read_mosaic_inherits_georef_from_sibling(tmp_path):
     assert (out2[:, :20] == 1).all() and (out2[:, 20:] == 7).all()
 
 
+@NOGEO_OK
 def test_read_mosaic_nogeo_uses_first_sibling_with_crs(tmp_path):
     """Irmão sem CRS é pulado; vale o primeiro que tem CRS, na ordem dada."""
     _, _, grid = _cfgs()
@@ -343,6 +347,7 @@ def test_read_mosaic_nogeo_uses_first_sibling_with_crs(tmp_path):
     assert (out[:, 100:] == 7).all() and (out[:, :100] == 0).all()
 
 
+@NOGEO_OK
 def test_read_mosaic_nogeo_without_fallback_raises(tmp_path):
     _, _, grid = _cfgs()
     _, east_bad, _ = _nogeo_setup(tmp_path, grid)
@@ -351,6 +356,7 @@ def test_read_mosaic_nogeo_without_fallback_raises(tmp_path):
     assert "e_bad.tif" in str(exc.value)
 
 
+@NOGEO_OK
 def test_read_mosaic_nogeo_rejects_other_size(tmp_path):
     _, _, grid = _cfgs()
     _, east_bad, east_sib = _nogeo_setup(tmp_path, grid, broken_shape=(100, 90))
@@ -358,6 +364,7 @@ def test_read_mosaic_nogeo_rejects_other_size(tmp_path):
         read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h: [str(east_sib)])
 
 
+@NOGEO_OK
 def test_read_mosaic_nogeo_without_valid_sibling_raises(tmp_path):
     _, _, grid = _cfgs()
     _, east_bad, _ = _nogeo_setup(tmp_path, grid)
@@ -368,6 +375,7 @@ def test_read_mosaic_nogeo_without_valid_sibling_raises(tmp_path):
             read_mosaic([str(east_bad)], _bounds_100(grid), grid, fill=0, siblings=lambda h, s=sibs: s)
 
 
+@NOGEO_OK
 def test_read_mosaic_nogeo_rejects_invalid_sibling(tmp_path):
     """O irmão herdado também passa pelas checagens de CRS e de resolução."""
     _, _, grid = _cfgs()
@@ -390,6 +398,7 @@ def test_read_mosaic_accepts_epsg_10857_equivalent_of_grid_wkt(tmp_path):
     assert (out[:, :100] == 3).all()
 
 
+@NOGEO_OK
 def test_read_mosaic_rejects_other_crs_with_crs_present(tmp_path):
     """CRS presente mas diferente nunca aciona o fallback: erro, mesmo com ``siblings`` dado."""
     _, _, grid = _cfgs()
@@ -402,6 +411,7 @@ def test_read_mosaic_rejects_other_crs_with_crs_present(tmp_path):
     assert seen == []
 
 
+@NOGEO_OK
 def test_read_mosaic_rejects_other_resolution_with_crs_present_despite_fallback(tmp_path):
     _, _, grid = _cfgs()
     _, _, east_sib = _nogeo_setup(tmp_path, grid)
