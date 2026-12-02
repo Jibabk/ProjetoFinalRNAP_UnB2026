@@ -393,3 +393,26 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - No CSV de referência, os ids saem agrupados por estrato e a coluna `estrato` fica visível, o que pode enviesar a interpretação; o arquivo está em UTF-8 sem BOM, o que pode quebrar os acentos no Excel.
   - O log do download tem 50 linhas `WARN neg` (DN negativo recortado para 1); a F2 deve contar esses pixels por data.
   - A execução anterior parou no limite de uso da API e foi retomada pelo ledger.
+
+### [2026-12-02] Sessão principal da F1: download, P2–P4, PR e plano da F2
+- Etapa: dados
+- Ferramenta: Claude Code (VS Code), modelos claude-opus-5-5, claude-sonnet-5-5 e claude-haiku-4-5-20251001 (o aluno trocou o modelo durante a sessão)
+- Pedido do aluno: executar o plano F1 com o orchestrator; ajudar com P2 (GEE), P3 (SICAR) e P4 (exutório das Posses); conduzir o download de Extrema; desativar a suspensão do PC; verificar, commitar e abrir o PR da F1; atualizar o CLAUDE.md e o PLANO; gerar a cópia cega dos pontos de referência; montar o plano da F2.
+- O que a IA fez:
+  - despachou e retomou o agente `orchestrator` (detalhes nas entradas da F1) e repassou a ele as decisões do aluno;
+  - rodou o download do BDC de Extrema em segundo plano (5 quedas: dtype misto, COG sem CRS, DN negativo, pausa pedida pelo aluno, erro de leitura de rede); preservou cada log em `outputs/logs/f1_bdc_extrema_run*.log` e relançou com a retomada por data;
+  - P2: diagnosticou o bloqueio do OAuth do Google (login via `gcloud`) e orientou `earthengine authenticate --auth_mode=localhost`;
+  - P3: inspecionou `data/raw/sicar/MG_Extrema_APP.gpkg` (camadas, temas, CRS) e levou ao aluno a escolha dos temas de APP;
+  - P4: propôs pontos a partir da drenagem da ANA (`BHO_Trecho_Drenagem`) e da APP do SICAR; quando o 1º ponto do aluno falhou no aceite (0,6 ha), traçou o fluxo D8 no MDE e testou 4 exutórios com `app.load_posses`; o aluno escolheu (−46,23197; −22,83386);
+  - desativou a suspensão e a hibernação por inatividade (`powercfg`), a pedido do aluno;
+  - verificou a branch (`201 passed`, sem dados no diff), fez o push de `f1-dados` e abriu o PR #1; o merge foi feito pelo aluno;
+  - commit `64bb0e8`: Fatos do BDC no `CLAUDE.md` e 73 recortes no PLANO §3.6;
+  - gerou `data/gold/pontos_referencia_cego.csv` (ids `B001…B200` embaralhados com semente 2026, sem `estrato` nem `obs`, UTF-8 com BOM) e `data/gold/mapa_ids_cego.csv`;
+  - escreveu `docs/superpowers/plans/2026-12-02-f2-embeddings.md` e criou a branch `f2-embeddings` a partir da `main`.
+- Resultado: F1 na `main` (merge do PR #1, `9c905e7`); cubo de Extrema completo (`DONE n_dates=207 n_recortes=73`); plano da F2 pronto para revisão do aluno.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - O script que gerou a cópia cega ficou fora do repositório; o mapa de ids permite reproduzir o resultado.
+  - A configuração de "fechar a tampa" do `powercfg` não pôde ser conferida.
+  - Os 200 pontos de referência continuam sem interpretação; o aluno adiou a decisão sobre quem interpreta.
+  - O relatório do orquestrador citou 50 avisos `WARN neg`; somando todos os logs, são 61 ocorrências distintas.
