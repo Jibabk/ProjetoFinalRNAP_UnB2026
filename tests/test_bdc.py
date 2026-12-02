@@ -11,6 +11,7 @@ from rasterio.windows import Window
 from pystac_client import Client
 
 from terrafm_temporal.data.bdc import (
+    clip_small_negative_dn,
     create_cube,
     doy_from_provenance,
     group_by_date,
@@ -78,6 +79,43 @@ def test_to_dn_uint16_rejects_negative_in_wider_dtype():
 def test_to_dn_uint16_rejects_above_65535(dtype):
     with pytest.raises(ValueError, match="65535"):
         to_dn_uint16(np.array([1, 65536], dtype))
+
+
+@pytest.mark.parametrize("dtype", [np.int16, np.int32])
+def test_clip_small_negative_dn_turns_negatives_into_one(dtype):
+    a = np.array([[-1000, -5], [0, 7]], dtype)
+    out, n, lo = clip_small_negative_dn(a, -1000)
+    assert out.dtype == dtype and out.tolist() == [[1, 1], [0, 7]]  # o 0 (nodata) não muda
+    assert (n, lo) == (2, -1000)
+    assert a.tolist() == [[-1000, -5], [0, 7]]  # a entrada não é alterada
+    assert to_dn_uint16(out).tolist() == [[1, 1], [0, 7]]
+
+
+def test_clip_small_negative_dn_without_negatives_reports_zero():
+    a = np.array([0, 3, 9000], np.int16)
+    out, n, lo = clip_small_negative_dn(a, -1000)
+    assert out.tolist() == [0, 3, 9000] and (n, lo) == (0, 0)
+
+
+def test_clip_small_negative_dn_leaves_values_below_limit_to_the_cast():
+    out, n, lo = clip_small_negative_dn(np.array([-1001, -5], np.int16), -1000)
+    assert (n, lo) == (1, -5) and out.tolist() == [-1001, 1]
+    with pytest.raises(ValueError, match="negative DN"):
+        to_dn_uint16(out)
+
+
+def test_clip_small_negative_dn_rejects_float_and_positive_limit():
+    with pytest.raises(TypeError):
+        clip_small_negative_dn(np.zeros(3, np.float32), -1000)
+    with pytest.raises(ValueError, match="clip_min"):
+        clip_small_negative_dn(np.zeros(3, np.int16), 5)
+
+
+def test_clipped_pixel_stays_valid():
+    """O 1 do recorte não cai na regra de nodata = 0 (bandas > 0)."""
+    bands = np.stack([clip_small_negative_dn(np.full((2, 2), -5, np.int16), -1000)[0] for _ in range(12)])
+    ok = valid_mask(to_dn_uint16(bands), np.full((2, 2), 4, np.uint8), np.ones((2, 2), np.uint8), [0, 1, 3, 8, 9, 10])
+    assert ok.all()
 
 
 def test_valid_mask_rules():

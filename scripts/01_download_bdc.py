@@ -4,6 +4,7 @@ Uma data é lida uma vez sobre a caixa da união dos recortes que ainda não a t
 de cada recorte pendente é gravada no seu cubo. Rodar de novo pula o que já está feito.
 Saída por linha: ``DATE``, ``SKIP`` e, no fim, ``DONE``. Um COG do BDC sem georreferência herda a
 do irmão do mesmo item (ver ``bdc.read_mosaic``) e deixa uma linha ``WARN nogeo <data> <href>``.
+DN negativo entre ``bdc.neg_dn_clip_min`` e -1 vira 1 e deixa ``WARN neg <data> <banda> n=<n> min=<v>``.
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from rasterio.warp import transform, transform_bounds
 
 from terrafm_temporal.data.app import load_extrema
 from terrafm_temporal.data.bdc import (
+    clip_small_negative_dn,
     create_cube,
     doy_from_provenance,
     group_by_date,
@@ -103,8 +105,15 @@ def download(recortes: list[Recorte], by_date: dict, cube_dir: Path, data_cfg: d
                                    siblings=lambda h: siblings.get(h, ()), on_nogeo=warn_nogeo)
 
             # pixel que nenhum tile cobre: bandas 0 (nodata), CLEAROB 0, SCL 0 e PROVENANCE -1 => valid=False
-            # read_mosaic pode devolver dtypes promovidos (int32, int16...); cada banda vira uint16 pelo valor
-            bands = np.stack([to_dn_uint16(read(b, bdc["nodata"])) for b in bdc["bands"]])
+            # read_mosaic pode devolver dtypes promovidos (int32, int16...); cada banda vira uint16 pelo valor.
+            # DN negativo pequeno (>= neg_dn_clip_min) vira 1 antes do cast e de valid_mask; abaixo disso o cast falha.
+            bands = []
+            for b in bdc["bands"]:
+                band, n_neg, min_neg = clip_small_negative_dn(read(b, bdc["nodata"]), bdc["neg_dn_clip_min"])
+                if n_neg:
+                    print(f"WARN neg {day.isoformat()} {b} n={n_neg} min={min_neg}", flush=True)
+                bands.append(to_dn_uint16(band))
+            bands = np.stack(bands)
             scl, clearob = read("SCL", 0), read("CLEAROB", 0)
             doy = doy_from_provenance(read("PROVENANCE", _PROVENANCE_NODATA))
             valid = valid_mask(bands, scl, clearob, invalid_scl)

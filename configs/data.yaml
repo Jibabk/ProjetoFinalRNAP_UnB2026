@@ -19,6 +19,7 @@ bdc:
   aux: [SCL, CLEAROB, TOTALOB, PROVENANCE]
   scale: 0.0001            # reflectância = DN * scale; o Zarr guarda o DN, sem aplicar a escala
   nodata: 0
+  neg_dn_clip_min: -1000   # DN em [-1000, -1] vira 1 (decisão de 2026-12-01); abaixo disso a leitura falha
   invalid_scl: [0, 1, 3, 8, 9, 10]
   gdal_env: {GDAL_HTTP_TIMEOUT: 60, GDAL_HTTP_MAX_RETRY: 5, GDAL_HTTP_RETRY_DELAY: 5, GDAL_DISABLE_READDIR_ON_OPEN: EMPTY_DIR}
   # BDC_SM_V2, conferido em 25/11/2026 nos COGs S2-16D_V2_{029029,029030,030030}_20240625

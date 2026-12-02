@@ -204,6 +204,34 @@ def to_dn_uint16(a: np.ndarray) -> np.ndarray:
     return a.astype(np.uint16, copy=False)
 
 
+def clip_small_negative_dn(a: np.ndarray, clip_min: int) -> tuple[np.ndarray, int, int]:
+    """Troca por 1 os DN em ``clip_min <= DN < 0`` (refletância entre -0,1 e 0) de uma banda.
+
+    Decisão de 2026-12-01 (PLANO §3.2): o 1 é a menor refletância válida e mantém o pixel fora
+    da regra de nodata = 0. Vale só para as 12 bandas, e deve rodar antes de :func:`valid_mask`.
+    O que está abaixo de ``clip_min`` não é tocado: o :func:`to_dn_uint16` seguinte levanta
+    ``ValueError("negative DN ...")``. Trabalha no dtype inteiro da entrada, sem convertê-lo
+    (nada de cast para sem sinal antes do recorte) e sem alterar ``a``.
+
+    Devolve ``(banda, n, minimo)``: ``n`` é o número de valores trocados e ``minimo`` o menor deles
+    antes da troca (0 se ``n == 0``).
+    """
+    if a.dtype.kind not in "iu":
+        raise TypeError(f"expected an integer dtype, got {a.dtype}")
+    if clip_min > 0:
+        raise ValueError(f"clip_min must be <= 0, got {clip_min}")
+    if a.dtype.kind == "u" or not a.size:
+        return a, 0, 0
+    sel = (a >= clip_min) & (a < 0)
+    n = int(sel.sum())
+    if n == 0:
+        return a, 0, 0
+    lo = int(a[sel].min())
+    out = a.copy()
+    out[sel] = 1
+    return out, n, lo
+
+
 def valid_mask(bands: np.ndarray, scl: np.ndarray, clearob: np.ndarray, invalid_scl: list[int]) -> np.ndarray:
     """Pixel válido: ``CLEAROB > 0``, SCL fora de ``invalid_scl`` e as 12 bandas > 0 (nodata = 0).
 

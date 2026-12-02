@@ -319,6 +319,46 @@ def test_main_resumes_after_failure_in_middle_date(tmp_path, monkeypatch, capsys
     assert set(calls) == {"20240711", "20240727"}
 
 
+def _neg_reader(neg_by_band):
+    """Leitor sintético: ``neg_by_band`` = {nome da banda: valor negativo no pixel (0, 0) da data 20240711}."""
+    base = _fake_reader([])
+
+    def fake_read_mosaic(hrefs, bounds, g, fill, **kw):
+        out = base(hrefs, bounds, g, fill, **kw)
+        name = hrefs[0].rsplit("/", 1)[1][:-4]
+        if hrefs[0].split("/")[2].endswith("20240711") and name in neg_by_band:
+            out[0, 0], out[0, 1] = neg_by_band[name], neg_by_band[name] // 2  # dois pixels afetados (o 2º com metade)
+        return out
+    return fake_read_mosaic
+
+
+def test_main_clips_small_negative_dn_and_warns(tmp_path, monkeypatch, capsys):
+    """Achado de 2017-09-30 (min=-5): -1000 <= DN < 0 vira 1, o pixel segue válido e sai uma linha WARN neg por banda."""
+    data_cfg = load_config("configs/data.yaml")
+    grid = Grid.from_config(data_cfg)
+    (rec,), _, _ = dl.select_recortes("mini", data_cfg, load_config("configs/aoi.yaml"), grid)
+    monkeypatch.setattr(dl, "search_items", lambda cfg, bbox, start, end: _dated_items(data_cfg, DAYS))
+    monkeypatch.setattr(dl, "read_mosaic", _neg_reader({"B04": -6, "B12": -1000}))
+    assert dl.main(["--aoi", "mini", "--start", "2024-06-25", "--end", "2024-07-27", "--cube-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    lines = [ln for ln in out.splitlines() if ln.startswith("WARN neg")]
+    assert lines == ["WARN neg 2024-07-11 B04 n=2 min=-6", "WARN neg 2024-07-11 B12 n=2 min=-1000"]
+    g = zarr.open_group(tmp_path / f"{rec.id}.zarr", mode="r")
+    assert g["x"].dtype == np.uint16
+    assert g["x"][1, 3, 0, 0] == 1 and g["x"][1, 3, 0, 1] == 1  # B04 é o 4º canal
+    assert g["x"][1, 11, 0, 0] == 1 and g["x"][1, 11, 0, 1] == 1
+    assert g["valid"][1, 0, 0] and g["valid"][1, 0, 1] and g["valid"][1].all()
+    assert (g["x"][1, 3, 1:, 1:] == 1011).all()  # o resto do recorte não muda
+
+
+def test_main_fails_on_dn_below_clip_limit(tmp_path, monkeypatch, capsys):
+    data_cfg = load_config("configs/data.yaml")
+    monkeypatch.setattr(dl, "search_items", lambda cfg, bbox, start, end: _dated_items(data_cfg, DAYS))
+    monkeypatch.setattr(dl, "read_mosaic", _neg_reader({"B04": -1001}))
+    with pytest.raises(ValueError, match="negative DN"):
+        dl.main(["--aoi", "mini", "--start", "2024-06-25", "--end", "2024-07-27", "--cube-dir", str(tmp_path)])
+
+
 # --- rede ---------------------------------------------------------------------
 
 

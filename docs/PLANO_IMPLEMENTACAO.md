@@ -67,7 +67,7 @@
 
 ### 3.2 Imagens: BDC `S2-16D-2`
 - **Produto:** "Sentinel-2/MSI – Level-2A – Data Cube – LCF 16 days". As composições são de 16 dias, com o pixel de menor cobertura de nuvem (*Least Cloud Cover First*). Período: de 2017-01-01 até hoje. Pixel de 10 m.
-- **Bandas (12):** `B01 B02 B03 B04 B05 B06 B07 B08 B8A B09 B11 B12`, gravadas em int16 (o STAC declara uint16), com DN de 0 a 10000, escala 0,0001 e nodata 0. São exatamente os 12 canais que o ramo S2 do TerraFM espera.
+- **Bandas (12):** `B01 B02 B03 B04 B05 B06 B07 B08 B8A B09 B11 B12`, gravadas em int16 (o STAC declara uint16), com DN de 0 a 10000, escala 0,0001 e nodata 0. Decisão de 2026-12-01 (aprovada pelo aluno): DN negativo entre −1000 e −1 (refletância entre −0,1 e 0) vira 1 na leitura e o pixel continua válido; abaixo de −1000 a leitura falha. Cada ocorrência gera `WARN neg` no log (achado em 2017-09-30, min=−5). São exatamente os 12 canais que o ramo S2 do TerraFM espera.
 - **Auxiliares:**
   - `SCL`, a classificação de cena;
   - `CLEAROB`, o número de observações limpas (0 = sem observação válida);
