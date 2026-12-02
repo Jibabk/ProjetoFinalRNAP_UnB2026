@@ -18,6 +18,7 @@ from rasterio.warp import reproject
 from terrafm_temporal.data.tiling import Grid, Recorte
 
 _CHUNK = 1024 * 1024  # 1 MiB
+_URL_TIMEOUT_S = 300  # espera máxima por leitura do socket no download do GEE
 _TIFF_MAGIC = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")  # TIFF e BigTIFF
 SOURCE_RES_M = 30
 NOTE = "nearest 30 m -> 10 m"
@@ -49,7 +50,7 @@ def export_extrema(mb_cfg: dict, bbox_wgs84: tuple, years: list[int], out_path: 
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     part = out_path.with_name(out_path.name + ".part")
-    with urllib.request.urlopen(url) as resp, open(part, "wb") as f:  # TLS verificado
+    with urllib.request.urlopen(url, timeout=_URL_TIMEOUT_S) as resp, open(part, "wb") as f:  # TLS verificado
         while chunk := resp.read(_CHUNK):
             f.write(chunk)
     with open(part, "rb") as f:

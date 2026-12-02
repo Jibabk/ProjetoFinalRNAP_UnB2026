@@ -4,7 +4,7 @@ import pytest
 import rasterio
 import zarr
 from rasterio.transform import Affine
-from rasterio.warp import transform_bounds
+from rasterio.warp import transform, transform_bounds
 
 from terrafm_temporal.data.mapbiomas import align_to_recorte, export_extrema, forest_target, write_labels
 from terrafm_temporal.data.tiling import Grid
@@ -62,6 +62,36 @@ def test_align_from_epsg4326(tmp_path):
 
     assert out.shape == (1, 224, 224) and out.dtype == np.uint8
     assert (out == 3).all()
+
+
+def test_align_from_epsg4326_registration(tmp_path):
+    """Registro geográfico 4326 -> Albers: cada pixel do recorte recebe o pixel de origem sob o seu centro.
+
+    A banda 0 guarda a coluna e a banda 1 a linha do pixel de origem, então um deslocamento de
+    meio pixel ou uma troca de eixos aparece na conferência dos pixels.
+    """
+    grid = _grid()
+    rec = grid.recorte(10, 20)
+    w, s, e, n = transform_bounds(grid.crs, "EPSG:4326", *rec.bounds, densify_pts=21)
+    pix = 0.00027  # ~30 m
+    x0, y0 = w - 0.001, n + 0.001
+    width, height = int((e - w + 0.002) / pix) + 2, int((n - s + 0.002) / pix) + 2
+    assert max(width, height) < 256  # cabe em uint8
+    rows, cols = np.mgrid[:height, :width]
+    src_arr = np.stack([cols, rows]).astype(np.uint8)  # banda 0: coluna; banda 1: linha
+    src = tmp_path / "mb4326_rc.tif"
+    _write_tif(src, src_arr, Affine(pix, 0, x0, 0, -pix, y0), "EPSG:4326")
+
+    out = align_to_recorte(src, rec, grid)
+
+    x_min, _, _, y_max = rec.bounds
+    res = grid.res
+    for i, j in [(5, 5), (5, 218), (218, 5), (218, 218), (112, 112), (40, 170)]:
+        (lon,), (lat,) = transform(grid.crs, "EPSG:4326", [x_min + (j + 0.5) * res], [y_max - (i + 0.5) * res])
+        col, row = int(np.floor((lon - x0) / pix)), int(np.floor((y0 - lat) / pix))
+        assert (out[0, i, j], out[1, i, j]) == (col, row), (i, j)
+    # a coluna de origem cresce para leste e a linha para o sul
+    assert out[0, 112, 5] < out[0, 112, 218] and out[1, 5, 112] < out[1, 218, 112]
 
 
 def test_align_outside_coverage_is_nodata(tmp_path):
