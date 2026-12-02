@@ -6,6 +6,8 @@ paths:
   vector: data/vector
   cube: data/cube
   cube_mini: data/cube_mini   # separado: o recorte do mini também está em Extrema, com outras datas
+  tokens: data/tokens
+  tokens_mini: data/tokens_mini   # separado pelo mesmo motivo de cube_mini
   labels: data/labels/mapbiomas_c11
   splits: data/splits/recortes.csv
   gold: data/gold/pontos_referencia.csv
@@ -31,6 +33,13 @@ bdc:
 
 tiling:
   recorte_px: 224
+
+# Tokens do TerraFM-B (PLANO §4.1)
+tokens:
+  patch_px: 16
+  min_valid_frac: 0.5
+  batch_size: 8
+  device: cuda
 
 split:
   val_frac: 0.2
