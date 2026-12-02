@@ -8,7 +8,8 @@ import geopandas as gpd
 import pandas as pd
 import pyogrio
 import pytest
-from shapely.geometry import box
+import shapely
+from shapely.geometry import MultiPolygon, Polygon, box
 
 from terrafm_temporal.data.app import load_sicar_app
 from terrafm_temporal.data.app import test_zone as make_test_zone
@@ -111,6 +112,31 @@ def test_load_sicar_app_gpkg_loose_filters_themes(tmp_path, extrema):
     sicar = tmp_path / "sicar"
     _write_gpkg(sicar / "MG_Extrema_APP.gpkg", MIXED_ROWS)
     _assert_only_app_themes(load_sicar_app(sicar, extrema, **FILTER), extrema)
+
+
+def test_load_sicar_app_repairs_degenerate_part_in_multipolygon(tmp_path, extrema):
+    """Regressão: MultiPolygon inválido (bow-tie + parte degenerada de 4 pontos iguais) do SICAR real.
+
+    O ``make_valid`` padrão (linework) levanta 'Overlay input is mixed-dimension' nesse caso;
+    com ``method='structure'`` e só as partes poligonais, a área do bow-tie e da caixa se preserva.
+    """
+    bowtie = Polygon([(-46.36, -22.90), (-46.30, -22.86), (-46.30, -22.90), (-46.36, -22.86)])
+    degenerate = Polygon([(-46.32, -22.88)] * 4)  # 4 vértices iguais: 'Too few points in geometry component'
+    far_box = box(-46.28, -22.99, -46.27, -22.98)
+    bad = MultiPolygon([degenerate, bowtie, far_box])  # parte degenerada primeiro, como na feição real
+    assert not bad.is_valid and bad.area > 0
+    with pytest.raises(shapely.errors.GEOSException):
+        shapely.make_valid(bad)  # confirma que o caso reproduz a falha do make_valid padrão
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", [(TEMA_APP, bad), (TEMA_APP, BOX_RECOMPOR)])
+    assert not gpd.read_file(sicar / "MG_Extrema_APP.gpkg", layer="APP").geometry.iloc[0].is_valid  # o GPKG guarda a feição inválida
+    app = load_sicar_app(sicar, extrema, **FILTER)
+    assert len(app) == 1 and app.is_valid.all() and app.geometry.iloc[0].geom_type == "MultiPolygon"
+    two_triangles = shapely.make_valid(bowtie, method="structure")  # o bow-tie vira 2 triângulos, sem perda de área
+    expected = two_triangles.union(far_box).union(BOX_RECOMPOR).area  # sem a parte degenerada, que tem área 0
+    got = app.to_crs("EPSG:4326").union_all()
+    assert got.area == pytest.approx(expected, rel=1e-3)
+    assert app["area_ha"].iloc[0] == pytest.approx(app.geometry.area.iloc[0] / 1e4)
 
 
 def test_load_sicar_app_gpkg_in_nested_zip(tmp_path, extrema):

@@ -221,6 +221,18 @@ def _filter_tema(g: GeoDataFrame, field: str, contains: str, origin: str) -> Geo
     return g[keep.astype(bool)]
 
 
+def _polygon_parts(geoms) -> list[Polygon]:
+    """Repara as geometrias e devolve só as partes poligonais não vazias.
+
+    O SICAR traz multipolígonos inválidos com partes degeneradas (anel de 4 vértices iguais). O
+    ``make_valid`` padrão (linework) as transforma em ponto e levanta 'Overlay input is
+    mixed-dimension'. Com ``method='structure'`` o reparo não falha e preserva a área; pontos e
+    linhas que sobram (área zero) são descartados, para que a dissolução e o recorte só vejam polígonos.
+    """
+    fixed = make_valid(np.asarray(list(geoms), dtype=object), method="structure")
+    return [p for p in get_parts(fixed) if isinstance(p, Polygon) and not p.is_empty]
+
+
 def load_sicar_app(
     sicar_dir: Path,
     extrema: GeoDataFrame,
@@ -256,14 +268,12 @@ def load_sicar_app(
         )
     geoms = []
     for g in layers:
-        geoms += list(make_valid(g.to_crs(extrema.crs).geometry.values))
+        geoms += _polygon_parts(g.to_crs(extrema.crs).geometry.values)
 
-    clip = make_valid(extrema.geometry.union_all())
-    merged = make_valid(unary_union(geoms)).intersection(clip)
-    polys = [g for g in get_parts(merged) if isinstance(g, Polygon) and not g.is_empty]
+    clip = unary_union(_polygon_parts([extrema.geometry.union_all()]))
+    merged = unary_union(geoms).intersection(clip)  # união de polígonos válidos: sempre válida
+    polys = _polygon_parts([merged])
     if not polys:
         raise ValueError(f"APP layer has no area inside Extrema ({len(sources)} source layer(s) in {sicar_dir})")
-    geom = make_valid(unary_union(polys))
-    polys = [g for g in get_parts(geom) if isinstance(g, Polygon) and not g.is_empty]
-    geom = MultiPolygon(polys)
+    geom = MultiPolygon(_polygon_parts([unary_union(polys)]))
     return GeoDataFrame({"area_ha": [geom.area / 1e4]}, geometry=[geom], crs=extrema.crs)
