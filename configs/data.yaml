@@ -48,7 +48,7 @@ dem:
 app:
   sicar_dir: data/raw/sicar
   # Filtro de temas da camada de APP do SICAR (decisão do aluno, 2026-12-01): ficam só as feições
-  # cujo nom_tema contém o texto abaixo (sem acentos nem maiúsculas); exclui Vereda, topo de morro e declividade > 45 graus.
+  # cujo nom_tema contém o texto abaixo (sem acentos nem maiúsculas): 14 temas, inclusive as APPs de topo de morro, declividade > 45° e veredas; saem só os 3 temas curtos "Vereda", "Área de topo de morro" e "Área de declividade maior que 45 graus".
   sicar_tema_field: nom_tema
   sicar_tema_contains: "Área de Preservação Permanente"
   drainage_url: https://portal1.snirh.gov.br/server/rest/services/consulta_geo/BHO_Trecho_Drenagem/MapServer/0/query
