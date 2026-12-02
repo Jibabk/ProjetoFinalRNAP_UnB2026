@@ -174,7 +174,7 @@ Para cada posição de token (14×14 por recorte):
   - **E4:** série por aquisição (cenas `S2_L2A`).
 
 ### 4.7 Verificação de sanidade (antes de treinar qualquer coisa)
-- **Teste:** sondagem linear (regressão logística) sobre os tokens de **uma data**, com o rótulo "fração de floresta do MapBiomas no patch > 0,5".
+- **Teste:** sondagem linear (regressão logística) sobre os tokens de **uma data**, com o rótulo "fração de floresta do MapBiomas no patch > 0,5". Decisão de 2026-12-02: a data é 2024-07-27 (estação seca, fração válida média 1,000), fixada antes de qualquer rodada; ajuste no `train` e avaliação no `val`, sem ler o `test`; rótulo = classe 3 sobre os pixels com classe ≠ 0, com ≥ 50% do patch rotulado.
 - **Critério:** a acurácia balanceada deve ficar claramente acima de 0,5 (meta: > 0,8). Essa verificação confirma a normalização oficial e a ordem das bandas.
 - **Se falhar:** parar e investigar antes de seguir. A refletância ×1e-4 e o z-score por banda entram só como diagnóstico.
 

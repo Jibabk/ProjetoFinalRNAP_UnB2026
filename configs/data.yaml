@@ -2,6 +2,7 @@
 paths:
   data_root: data          # dados baixados e derivados (não versionado)
   logs: outputs/logs       # logs de comandos longos (não versionado)
+  runs: outputs/runs       # pastas de rodada (não versionado)
   raw: data/raw
   vector: data/vector
   cube: data/cube

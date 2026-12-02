@@ -1,0 +1,8 @@
+# Sondagem de sanidade (PLANO §4.7). A data foi fixada antes de qualquer rodada: não testar outra depois de ver o resultado.
+date: "2024-07-27"        # estação seca; fração válida média 1,000 nos 73 recortes
+forest_threshold: 0.5     # fração de floresta do patch > limiar -> rótulo positivo
+min_labeled_frac: 0.5     # fração mínima do patch com rótulo (classe != 0)
+seed: 2026
+max_iter: 1000
+min_bal_acc: 0.8
+run_name: sanity_probe

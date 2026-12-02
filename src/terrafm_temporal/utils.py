@@ -1,8 +1,10 @@
 """Utilitários de configuração e download verificado por hash."""
 from __future__ import annotations
 
+import datetime
 import hashlib
 import os
+import subprocess
 import urllib.request
 from pathlib import Path
 
@@ -59,3 +61,21 @@ def download_file(url: str, dest: Path, sha256: str) -> Path:
         raise ValueError(f"sha256 mismatch for {url}: expected {sha256}, got {got}")
     os.replace(part, dest)
     return dest
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def make_run_dir(runs_dir: Path, name: str, config: dict, seed: int) -> Path:
+    """Cria ``<runs_dir>/<AAAAMMDD-HHMM>_<name>/`` e grava ``config.yaml``.
+
+    O arquivo traz ``config`` mais ``seed``, ``git_commit`` (``git rev-parse HEAD``) e ``git_dirty``
+    (há mudanças não commitadas). Uma pasta que já existe levanta ``FileExistsError``.
+    """
+    run_dir = Path(runs_dir) / f"{datetime.datetime.now():%Y%m%d-%H%M}_{name}"
+    run_dir.mkdir(parents=True, exist_ok=False)
+    info = {"seed": seed, "git_commit": _git("rev-parse", "HEAD"), "git_dirty": bool(_git("status", "--porcelain"))}
+    with open(run_dir / "config.yaml", "w", encoding="utf-8") as f:
+        yaml.safe_dump({**config, **info}, f, sort_keys=False, allow_unicode=True)
+    return run_dir
