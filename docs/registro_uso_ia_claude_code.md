@@ -393,3 +393,66 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - No CSV de referência, os ids saem agrupados por estrato e a coluna `estrato` fica visível, o que pode enviesar a interpretação; o arquivo está em UTF-8 sem BOM, o que pode quebrar os acentos no Excel.
   - O log do download tem 50 linhas `WARN neg` (DN negativo recortado para 1); a F2 deve contar esses pixels por data.
   - A execução anterior parou no limite de uso da API e foi retomada pelo ledger.
+
+### [2026-12-02] Sessão principal da F1: download, P2–P4, PR e plano da F2
+- Etapa: dados
+- Ferramenta: Claude Code (VS Code), modelos claude-opus-5-5, claude-sonnet-5-5 e claude-haiku-4-5-20251001 (o aluno trocou o modelo durante a sessão)
+- Pedido do aluno: executar o plano F1 com o orchestrator; ajudar com P2 (GEE), P3 (SICAR) e P4 (exutório das Posses); conduzir o download de Extrema; desativar a suspensão do PC; verificar, commitar e abrir o PR da F1; atualizar o CLAUDE.md e o PLANO; gerar a cópia cega dos pontos de referência; montar o plano da F2.
+- O que a IA fez:
+  - despachou e retomou o agente `orchestrator` (detalhes nas entradas da F1) e repassou a ele as decisões do aluno;
+  - rodou o download do BDC de Extrema em segundo plano (5 quedas: dtype misto, COG sem CRS, DN negativo, pausa pedida pelo aluno, erro de leitura de rede); preservou cada log em `outputs/logs/f1_bdc_extrema_run*.log` e relançou com a retomada por data;
+  - P2: diagnosticou o bloqueio do OAuth do Google (login via `gcloud`) e orientou `earthengine authenticate --auth_mode=localhost`;
+  - P3: inspecionou `data/raw/sicar/MG_Extrema_APP.gpkg` (camadas, temas, CRS) e levou ao aluno a escolha dos temas de APP;
+  - P4: propôs pontos a partir da drenagem da ANA (`BHO_Trecho_Drenagem`) e da APP do SICAR; quando o 1º ponto do aluno falhou no aceite (0,6 ha), traçou o fluxo D8 no MDE e testou 4 exutórios com `app.load_posses`; o aluno escolheu (−46,23197; −22,83386);
+  - desativou a suspensão e a hibernação por inatividade (`powercfg`), a pedido do aluno;
+  - verificou a branch (`201 passed`, sem dados no diff), fez o push de `f1-dados` e abriu o PR #1; o merge foi feito pelo aluno;
+  - commit `64bb0e8`: Fatos do BDC no `CLAUDE.md` e 73 recortes no PLANO §3.6;
+  - gerou `data/gold/pontos_referencia_cego.csv` (ids `B001…B200` embaralhados com semente 2026, sem `estrato` nem `obs`, UTF-8 com BOM) e `data/gold/mapa_ids_cego.csv`;
+  - escreveu `docs/superpowers/plans/2026-12-02-f2-embeddings.md` e criou a branch `f2-embeddings` a partir da `main`.
+- Resultado: F1 na `main` (merge do PR #1, `9c905e7`); cubo de Extrema completo (`DONE n_dates=207 n_recortes=73`); plano da F2 pronto para revisão do aluno.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - O script que gerou a cópia cega ficou fora do repositório; o mapa de ids permite reproduzir o resultado.
+  - A configuração de "fechar a tampa" do `powercfg` não pôde ser conferida.
+  - Os 200 pontos de referência continuam sem interpretação; o aluno adiou a decisão sobre quem interpreta.
+  - O relatório do orquestrador citou 50 avisos `WARN neg`; somando todos os logs, são 61 ocorrências distintas.
+
+### [2026-12-02] F2 Embeddings: tokens do TerraFM-B, dataset e sondagem de sanidade
+- Etapa: modelo
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orquestrador) com subagentes Claude Sonnet 5.5 (model-engineer, revisores, results-auditor); um subagente de correção de documentação rodou em Claude Haiku 5.5 (commit 59bade3) e a revisão final da branch, em Claude Opus (opus)
+- Pedido do aluno: executar o plano da F2 (`docs/superpowers/plans/2026-12-02-f2-embeddings.md`): extrair os tokens de patch do TerraFM-B congelado para todas as datas do cubo de Extrema, montar o dataset de tokens e passar a sondagem linear de sanidade (§4.7); a extração completa rodou nesta máquina (GTX 1650), por decisão do aluno (P3).
+- O que a IA fez:
+  - Tarefas 1 a 6, commits `9975d29`, `7ee2205`, `8daf1a2`, `807050e`, `b1e39b6` e o de fechamento;
+  - criou `src/terrafm_temporal/data/tokens.py`, `src/terrafm_temporal/data/dataset.py`, `src/terrafm_temporal/probe.py`, `scripts/04_extract_tokens.py`, `scripts/05_sanity_probe.py`, `configs/probe.yaml` e os testes `tests/test_tokens.py`, `tests/test_extract_tokens.py`, `tests/test_dataset.py`, `tests/test_probe.py` e `tests/test_f2_real.py`; alterou `configs/data.yaml` e `src/terrafm_temporal/utils.py`;
+  - rodou a extração do mini (23 datas), a extração da data da sondagem (2024-07-27) e a sondagem; a extração completa foi rodada pela sessão principal;
+  - no fechamento, acrescentou três testes de aceite (armazéns completos, dataset por split, rodada da sondagem) e trocou a estimativa de tamanho do PLANO §3.6 pelo valor medido.
+- Resultado:
+  - mini: `RECORTE r050c045 written=23 s=6.8`;
+  - extração completa: `DONE n_recortes=73 n_dates=207` em `outputs/logs/f2_tokens_extrema.log`;
+  - sondagem: `PROBE date=2024-07-27 n_train=8947 n_val=2932 bal_acc_val=0.9112 passed=True run=...\outputs\runs\20261202-1351_sanity_probe` (`outputs/logs/f2_sanity_probe.log`);
+  - tamanho de `data/tokens/`: `4.0G` (`du -sh`), `4188735079` bytes (`du -sb`);
+  - suíte completa: `240 passed, 1 warning in 163.84s (0:02:43)` (`outputs/logs/f2_pytest_final.log`), sem falha nem skip;
+  - o aviso é `RuntimeWarning: DeprecationWarning: 'Memory' driver is deprecated since GDAL 3.11` em `tests/test_watershed.py::test_load_posses_on_synthetic_dem`, vindo de `rasterio/features.py:129` (biblioteca, não do código do projeto).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - A primeira tentativa da extração completa travou sem erro, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). A sessão principal percebeu a trava às 14:04:57 (horário que ela informou); a última escrita em `outputs/logs/f2_tokens_extrema_try1_hang.log` foi às 14:03:32 (mtime do arquivo, `stat`). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final (`outputs/logs/f2_tokens_extrema.log`) tem 71 linhas `RECORTE ... written=206`, uma `RECORTE r044c048 written=26 s=7.3` (a retomada do recorte interrompido) e `SKIP r044c047`.
+  - No mini, a similaridade de cosseno entre fp16 e fp32 foi conferida só contra o limiar de 0,99; o valor não foi impresso.
+  - A regra de corte do §7 não foi aplicada, por decisão do aluno.
+
+### [2026-12-02] Sessão principal da F2: orquestração, extração completa e PR
+- Etapa: modelo
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: executar o plano da F2 com o agente orchestrator, rodar a extração completa na sessão principal, verificar suíte e diff, fazer o push da branch `f2-embeddings` e abrir o PR para a main, sem merge.
+- O que a IA fez:
+  - commit `f7febe1` com o plano da F2 e a entrada anterior do registro;
+  - perguntou ao aluno os dois pontos que vieram em aberto: P3 (decidido depois do mini: rodar nesta máquina, GTX 1650) e a regra de corte do §7 (não aplicar; o PLANO §7 não mudou);
+  - despachou o orchestrator (Tasks 1–5), rodou em segundo plano a extração completa `scripts/04_extract_tokens.py --aoi extrema` com log em `outputs/logs/f2_tokens_extrema.log` e acompanhou pelo log; retomou o orchestrator para a Task 6 e a revisão final;
+  - rodou a suíte completa (`outputs/logs/f2_pytest_main_session.log`), conferiu o diff `main..f2-embeddings`, fez o push e abriu o PR.
+- Resultado:
+  - extração: `DONE n_recortes=73 n_dates=207`;
+  - suíte: `240 passed, 1 warning in 169.61s (0:02:49)`, sem falha nem skip;
+  - `git diff --name-only main..HEAD` sem nenhum arquivo de `data/`, `outputs/`, `*.zarr` ou `*.pth`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - A primeira tentativa da extração travou sem erro (processo vivo, tempo de CPU parado, GPU sem erro no log do sistema); a causa não foi identificada. Correção de horário da entrada anterior: 14:04:57 é o mtime da última gravação no armazém (`data/tokens/r044c048.zarr/tokens/c/181/0/0`), não o momento em que a trava foi percebida; a sessão principal só a notou por volta de 14:32, quando o monitor expirou sem eventos, e então encerrou o processo, guardou o log como `outputs/logs/f2_tokens_extrema_try1_hang.log` e relançou com retomada.
+  - O monitor da primeira tentativa só procurava erros e `DONE`, por isso a trava ficou cerca de 27 min sem ser percebida; na segunda tentativa havia um alarme de inatividade.

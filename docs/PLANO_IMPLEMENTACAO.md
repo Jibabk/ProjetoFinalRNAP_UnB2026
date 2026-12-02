@@ -111,7 +111,7 @@
 
 ### 3.6 Volume estimado
 - **Recortes:** 73 recortes de 224×224 intersectam o município (medido na F1). Isso dá 73 × 207 passos × ~1,35 MB por recorte e data ≈ **20 GB** sem compressão, e menos com Zarr comprimido.
-- **Tokens do TerraFM:** 196×768 em fp16 ≈ 0,3 MB por recorte e data, o que dá ≈ **3–5 GB**.
+- **Tokens do TerraFM:** 196×768 em fp16 ≈ 0,3 MB por recorte e data, o que deu **≈ 3,9 GiB (4 188 735 079 bytes, `du -sb`, medido em 2026-12-02)** em `data/tokens/` (73 recortes × 207 datas).
 - **Inferência:** ~15 mil passagens do ViT-B, alguns minutos na RTX 2070. O gargalo é o download.
 
 ---
@@ -125,7 +125,7 @@
   - Todos os métodos usam `is_l2a=False` (stem **L1C**) por padrão. Para L2A, passar `is_l2a=True`.
   - Os tokens de patch vêm de `get_intermediate_layers(x, n=1, is_l2a=True, norm=True)` (196×768) ou de `extract_feature(..., out_indices=[3,5,7,11], is_l2a=True)` (mapas 14×14). Sem `norm=True`, os tokens saem antes da LayerNorm final.
 - **Normalização e ordem de bandas:** ambas são oficiais desde o commit `e245c347`. A entrada são DN brutos (refletância×10000, o DN do BDC sem aplicar a escala), normalizados com `normalize(x, "s2_l2a")`, na ordem `S2_BANDS` = `B01…B08, B8A, B09, B11, B12`, que é a mesma do BDC. O README desaconselha o z-score por conjunto de dados. A sondagem da seção 4.7 confirma essa escolha.
-- **Validade do token:** ≥50% de pixels limpos no patch de 16×16 (`CLEAROB>0` e SCL ∉ {0,1,3,8,9,10}).
+- **Validade do token:** ≥50% de pixels limpos no patch de 16×16 (`CLEAROB>0` e SCL ∉ {0,1,3,8,9,10}). Decisão de 2026-12-02: pixel limpo = o `valid` do cubo da F1 (inclui as 12 bandas > 0). Os tokens de todas as datas são gravados, com `token_valid` e `token_doy` (mediana de `doy` nos pixels válidos do patch), em `data/tokens/<recorte_id>.zarr`.
 
 ### 4.2 Modelo proposto P (TerraFM-Temporal)
 Para cada posição de token (14×14 por recorte):
@@ -174,7 +174,7 @@ Para cada posição de token (14×14 por recorte):
   - **E4:** série por aquisição (cenas `S2_L2A`).
 
 ### 4.7 Verificação de sanidade (antes de treinar qualquer coisa)
-- **Teste:** sondagem linear (regressão logística) sobre os tokens de **uma data**, com o rótulo "fração de floresta do MapBiomas no patch > 0,5".
+- **Teste:** sondagem linear (regressão logística) sobre os tokens de **uma data**, com o rótulo "fração de floresta do MapBiomas no patch > 0,5". Decisão de 2026-12-02: a data é 2024-07-27 (estação seca, fração válida média 1,000), fixada antes de qualquer rodada; ajuste no `train` e avaliação no `val`, sem ler o `test`; rótulo = classe 3 sobre os pixels com classe ≠ 0, com ≥ 50% do patch rotulado.
 - **Critério:** a acurácia balanceada deve ficar claramente acima de 0,5 (meta: > 0,8). Essa verificação confirma a normalização oficial e a ordem das bandas.
 - **Se falhar:** parar e investigar antes de seguir. A refletância ×1e-4 e o z-score por banda entram só como diagnóstico.
 
