@@ -434,6 +434,6 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - suíte completa: `240 passed, 1 warning in 176.48s (0:02:56)`.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros:
-  - A primeira tentativa da extração completa travou sem erro às 14:04:57, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final tem 72 linhas `RECORTE ... written=206` e `SKIP r044c047`.
+  - A primeira tentativa da extração completa travou sem erro às 14:04:57, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final (`outputs/logs/f2_tokens_extrema.log`) tem 71 linhas `RECORTE ... written=206`, uma `RECORTE r044c048 written=26 s=7.3` (a retomada do recorte interrompido) e `SKIP r044c047`.
   - No mini, a similaridade de cosseno entre fp16 e fp32 foi conferida só contra o limiar de 0,99; o valor não foi impresso.
   - A regra de corte do §7 não foi aplicada, por decisão do aluno.
