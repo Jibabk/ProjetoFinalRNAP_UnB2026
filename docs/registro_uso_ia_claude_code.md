@@ -317,3 +317,19 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - Uma data em que o `PROVENANCE` de todos os tiles seja sem sinal ainda faz o download parar (falha alta, antes de gravar, retomável).
   - O aviso de depreciação do driver `Memory` do GDAL continua na suíte.
   - As Tarefas 7–11 ficaram para a próxima retomada.
+
+### [2026-12-01] F1: Tarefa 7 e correção de COG do BDC sem georreferência
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet` (Tarefa 7 e a correção); revisor `general-purpose` com `sonnet` (correção).
+- **Pedido do aluno:** retomar a F1 pela Tarefa 7; depois, com prioridade, corrigir a nova queda do download de Extrema (COG `S2-16D_V2_029029_20170610_B03.tif` sem CRS). Política aprovada pelo aluno: um COG sem CRS e com o tamanho exato dos irmãos herda a georreferência de uma banda irmã do mesmo item, com uma linha `WARN nogeo <data> <href>` no log; qualquer outra divergência continua sendo erro.
+- **O que a IA fez:**
+  - Tarefa 7 (`8cf4d8a`): `mapbiomas.py` (`export_extrema` pelo GEE, `align_to_recorte` por vizinho mais próximo, `forest_target`, `write_labels`), `scripts/02_labels_mapbiomas.py` e `tests/test_mapbiomas.py`, só com dados sintéticos. A revisão dessa tarefa ficou pendente;
+  - correção (`4adc8b7`): `read_mosaic` herda o CRS e o transform de um irmão quando o COG não tem CRS; o script imprime `WARN nogeo`; testes offline dos casos aceitos e de erro, e um de ponta a ponta que compara o cubo com e sem o COG quebrado.
+- **Resultado:**
+  - suíte offline, segundo o relatório do implementador: `137 passed, 12 deselected, 17 warnings in 50.29s`; 16 avisos são `NotGeoreferencedWarning` dos GeoTIFFs sintéticos sem CRS;
+  - o download não foi relançado pela IA; o hash foi devolvido à sessão principal.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - A correção não foi testada contra um COG real; o implementador não conseguiu abrir o cabeçalho pela rede (o processo travou) e deixou um processo Python pendurado.
+  - A Tarefa 7 ainda não foi revisada, e `export_extrema` nunca rodou contra o GEE.
+  - O ajuste do SICAR em GPKG, a Tarefa 8 e a Tarefa 9 ficaram para a próxima retomada.
