@@ -333,3 +333,22 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - A correção não foi testada contra um COG real; o implementador não conseguiu abrir o cabeçalho pela rede (o processo travou) e deixou um processo Python pendurado.
   - A Tarefa 7 ainda não foi revisada, e `export_extrema` nunca rodou contra o GEE.
   - O ajuste do SICAR em GPKG, a Tarefa 8 e a Tarefa 9 ficaram para a próxima retomada.
+
+### [2026-12-01] F1: SICAR em GPKG, filtro de temas da APP e DN negativo no BDC
+- **Etapa:** dados
+- **Ferramenta:** Claude Code (VS Code), modelo `claude-opus-5-5` no agente `orchestrator`, com a skill `superpowers:subagent-driven-development`. Subagentes: implementadores `geo-data` com `sonnet`; revisores `general-purpose` com `sonnet` (Tarefa 7 e a correção do DN negativo).
+- **Pedido do aluno:** revisar a Tarefa 7; ajustar a leitura do SICAR para GPKG com o filtro de temas decidido pelo aluno; e, com prioridade, corrigir a terceira queda do download de Extrema (DN −5 em 2017-09-30) com a política aprovada: DN entre −1000 e −1 vira 1 e o pixel continua válido; abaixo de −1000 a leitura falha; uma linha `WARN neg` no log.
+- **O que a IA fez:**
+  - revisão da Tarefa 7 (`8cf4d8a`), aprovada;
+  - `de17255`: `load_sicar_app` lê GPKG (solto ou em zip), acha a camada de APP pelo nome do arquivo ou da camada, filtra `nom_tema` pelo texto configurado em `configs/data.yaml` (`app.sicar_tema_field`, `app.sicar_tema_contains`) e usa o CRS do arquivo; notas no PLANO §3.5 e no P3 do plano da F1;
+  - `a1a1bc9`: filtro local dos `NotGeoreferencedWarning` dos testes sintéticos sem CRS;
+  - `dd59776`: timeout no download do GEE e teste de registro 4326 → Albers;
+  - `06f01e1`: `clip_small_negative_dn` em `bdc.py`, chave `bdc.neg_dn_clip_min: -1000`, `WARN neg` no script, testes offline e a frase da decisão no PLANO §3.2.
+- **Resultado:**
+  - suíte offline, segundo o relatório do implementador: `162 passed, 12 deselected, 1 warning in 76.45s`;
+  - no arquivo real do SICAR, lido só em memória pelo implementador, o filtro deixa 2957 de 2975 feições, em 14 temas;
+  - o download não foi relançado pela IA; o hash foi devolvido à sessão principal.
+- **Verificação humana:** a preencher pelo aluno
+- **Limitações/erros:**
+  - O filtro "contém Área de Preservação Permanente" mantém 17 feições com nomes longos de topo de morro, declividade e vereda ("APP de Topos de Morro", "APP de Áreas com Declividades Superiores a 45 graus", "APP de Veredas", "APP a Recompor de Veredas"). O aluno precisa confirmar se elas entram.
+  - O ajuste do GPKG ainda não foi revisado; as Tarefas 8 e 9 ficaram para a próxima retomada.
