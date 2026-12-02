@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import torch
 import zarr
 
 _ARRAYS = ("tokens", "token_valid", "token_doy", "date", "done")
@@ -104,3 +105,36 @@ def write_token_date(store: zarr.Group, t: int, tokens: np.ndarray, valid: np.nd
     store["token_valid"][t] = valid
     store["token_doy"][t] = doy
     store["done"][t] = True
+
+
+def extract_recorte(cube: zarr.Group, store: zarr.Group, encoder: torch.nn.Module, t_indices: list[int],
+                    batch_size: int, device: str, patch_px: int, min_valid_frac: float) -> int:
+    """Extrai os tokens das datas ``t_indices`` que ainda não estão ``done`` no armazém; devolve quantas gravou.
+
+    Lê o cubo (DN brutos, uint16) em lotes de ``batch_size`` e grava cada data com ``write_token_date``,
+    então uma falha no meio deixa ``done`` só nas datas já gravadas. Em ``device="cuda"`` roda sob
+    ``torch.autocast`` fp16. Data não ``done`` no cubo levanta ``RuntimeError``.
+    """
+    if not np.array_equal(cube["date"][:], store["date"][:]):
+        raise ValueError("cube and token store have different date axes")
+    cube_done = cube["done"][:]
+    store_done = store["done"][:]
+    bad = [t for t in t_indices if not cube_done[t]]
+    if bad:
+        raise RuntimeError(f"cube dates not done: {bad}")
+    pending = [t for t in t_indices if not store_done[t]]
+    written = 0
+    for i in range(0, len(pending), batch_size):
+        ts = pending[i:i + batch_size]
+        x = torch.from_numpy(np.stack([cube["x"][t] for t in ts]).astype(np.float32)).to(device)
+        with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16, enabled=device.startswith("cuda")):
+            out = encoder(x)
+        tok = out.float().cpu().numpy().astype(np.float16)
+        valid = np.stack([cube["valid"][t] for t in ts])
+        doy = np.stack([cube["doy"][t] for t in ts])
+        tv = token_validity(valid, patch_px, min_valid_frac)
+        td = token_doy(doy, valid, patch_px)
+        for j, t in enumerate(ts):
+            write_token_date(store, t, tok[j], tv[j], td[j])
+            written += 1
+    return written
