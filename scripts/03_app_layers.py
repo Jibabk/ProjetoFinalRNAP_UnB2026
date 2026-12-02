@@ -5,8 +5,8 @@ e divide os recortes de Extrema em treino, validação e teste. Grava ``posses.g
 ``test_zone.gpkg`` e ``extrema.gpkg`` em ``paths.vector`` e a tabela de recortes em ``paths.splits``.
 Saída: ``POSSES area_ha=... bbox=...`` e ``SPLIT train=... val=... test=...``.
 
-``--step app``: lê a camada de APP do pacote SICAR (``app.sicar_dir``, zips aninhados aceitos),
-recorta para Extrema, dissolve e grava ``app.gpkg`` em ``paths.vector``. Saída: ``APP area_ha=... source=sicar``.
+``--step app``: lê a camada de APP do pacote SICAR (``app.sicar_dir``; shapefile ou GPKG, zips aninhados aceitos),
+filtra os temas por ``app.sicar_tema_field``/``app.sicar_tema_contains``, recorta para Extrema, dissolve e grava ``app.gpkg`` em ``paths.vector``. Saída: ``APP area_ha=... source=sicar``.
 """
 from __future__ import annotations
 
@@ -46,7 +46,13 @@ def step_posses(data_cfg: dict, aoi_cfg: dict) -> None:
 
 def step_app(data_cfg: dict, aoi_cfg: dict) -> None:
     extrema = load_extrema(data_cfg, aoi_cfg)
-    app = load_sicar_app(repo_path(data_cfg["app"]["sicar_dir"]), extrema)
+    app_cfg = data_cfg["app"]
+    app = load_sicar_app(
+        repo_path(app_cfg["sicar_dir"]),
+        extrema,
+        tema_field=app_cfg.get("sicar_tema_field"),
+        tema_contains=app_cfg.get("sicar_tema_contains"),
+    )
     vector = repo_path(data_cfg["paths"]["vector"])
     vector.mkdir(parents=True, exist_ok=True)
     app.to_file(vector / "app.gpkg", driver="GPKG")

@@ -106,7 +106,7 @@
 - **Tempo:** ~6–8 h, divididas entre 26/11 e 04/12. Esta é a tarefa manual mais longa; comece cedo.
 
 ### 3.5 APP e limites
-- **APP:** camada de APP do SICAR/CAR, no download público por município (Extrema). Plano B: faixas de 30 m sobre a hidrografia (IBGE ou ANA) e raio de 50 m em torno das nascentes. Decisão de 25/11/2026: o aluno baixa o pacote do SICAR em `data/raw/sicar/`. O plano B usa a drenagem do serviço público da ANA (`consulta_geo/BHO_Trecho_Drenagem`, escala não informada).
+- **APP:** camada de APP do SICAR/CAR, no download público por município (Extrema). Plano B: faixas de 30 m sobre a hidrografia (IBGE ou ANA) e raio de 50 m em torno das nascentes. Decisão de 25/11/2026: o aluno baixa o pacote do SICAR em `data/raw/sicar/`. O plano B usa a drenagem do serviço público da ANA (`consulta_geo/BHO_Trecho_Drenagem`, escala não informada). Atualização de 2026-12-01 (aprovada pelo aluno): o SICAR é baixado em GPKG (`data/raw/sicar/MG_Extrema_APP.gpkg`, camada `APP`); entram só as feições cujo `nom_tema` contém "Área de Preservação Permanente" (14 temas, inclusive "a Recompor"); ficam de fora Vereda, topo de morro e declividade > 45°.
 - **Sub-bacia das Posses:** delimitação pelo MDE Copernicus GLO-30 (público), com preenchimento de depressões e D8 a partir do exutório confirmado pelo aluno (decisão de 25/11/2026). Aceite: área a ±10% de 1.196,7 ha e caixa a ≤0,005° da caixa da Embrapa (§9.4). A BHO da ANA não nomeia o Ribeirão das Posses. Plano B: polígono digitalizado a partir do mapa do programa.
 
 ### 3.6 Volume estimado

@@ -5,6 +5,8 @@ import zipfile
 from pathlib import Path
 
 import geopandas as gpd
+import pandas as pd
+import pyogrio
 import pytest
 from shapely.geometry import box
 
@@ -32,7 +34,9 @@ def _write_shp_zip(zip_path: Path, stem: str, geoms, tmp: Path) -> None:
     """Grava ``stem.shp`` (EPSG:4674) e seus arquivos auxiliares num zip."""
     d = tmp / f"_{stem}"
     d.mkdir(parents=True, exist_ok=True)
-    gpd.GeoDataFrame({"id": range(len(geoms))}, geometry=geoms, crs="EPSG:4674").to_file(d / f"{stem}.shp")
+    tema = "Área de Preservação Permanente de Rios até 10 metros"
+    gdf = gpd.GeoDataFrame({"id": range(len(geoms)), "nom_tema": tema}, geometry=geoms, crs="EPSG:4674")
+    gdf.to_file(d / f"{stem}.shp")
     with zipfile.ZipFile(zip_path, "w") as z:
         for f in d.iterdir():
             z.write(f, f"pasta/{f.name}")  # dentro de uma subpasta, como nos pacotes do SICAR
@@ -59,6 +63,145 @@ def _package(tmp_path: Path, with_app: bool = True) -> Path:
         for m in members:
             z.write(m, m.name)
     return sicar
+
+
+TEMA_APP = "Área de Preservação Permanente de Rios até 10 metros"
+TEMA_RECOMPOR = "Área de Preservação Permanente a Recompor de Rios até 10 metros"
+# Geometrias do GPKG sintético, no estilo do SICAR (EPSG:4326, camada APP com temas mistos).
+BOX_APP = box(-46.36, -22.90, -46.30, -22.86)
+BOX_RECOMPOR = box(-46.33, -22.88, -46.28, -22.84)  # sobrepõe a anterior: o dissolve funde as duas
+BOX_VEREDA = box(-46.38, -22.98, -46.37, -22.97)
+BOX_TOPO = box(-46.26, -22.98, -46.25, -22.97)
+BOX_DECLIV = box(-46.30, -22.99, -46.29, -22.98)
+BOX_APP_PLUS_RECOMPOR_AREA = BOX_APP.union(BOX_RECOMPOR).area
+
+
+def _write_gpkg(path: Path, rows, layer: str = "APP", with_dicionario: bool = True, tema_field: str | None = "nom_tema") -> Path:
+    """GPKG no estilo do SICAR: camada de APP (EPSG:4326) e, se pedido, a tabela DICIONARIO sem geometria."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"cod_imovel": [f"MG-{i}" for i in range(len(rows))]}
+    if tema_field:
+        data[tema_field] = [t for t, _ in rows]
+    gpd.GeoDataFrame(data, geometry=[g for _, g in rows], crs="EPSG:4326").to_file(path, layer=layer, driver="GPKG")
+    if with_dicionario:
+        dic = pd.DataFrame({"name_column": ["nom_tema"], "srid": [4674]})
+        pyogrio.write_dataframe(dic, path, layer="DICIONARIO", driver="GPKG", append=True)
+    return path
+
+
+MIXED_ROWS = [
+    (TEMA_APP, BOX_APP),
+    (TEMA_RECOMPOR, BOX_RECOMPOR),
+    ("Vereda", BOX_VEREDA),
+    ("Área de topo de morro", BOX_TOPO),
+    ("Área de declividade maior que 45 graus", BOX_DECLIV),
+]
+FILTER = {"tema_field": "nom_tema", "tema_contains": "Área de Preservação Permanente"}
+
+
+def _assert_only_app_themes(app, extrema):
+    assert app.crs == extrema.crs and len(app) == 1 and app.is_valid.all()
+    ll = app.to_crs("EPSG:4326").union_all()
+    assert ll.area == pytest.approx(BOX_APP_PLUS_RECOMPOR_AREA, rel=1e-3)  # só APP + a Recompor, dissolvidos
+    assert not ll.intersects(BOX_VEREDA) and not ll.intersects(BOX_TOPO) and not ll.intersects(BOX_DECLIV)
+    assert app["area_ha"].iloc[0] == pytest.approx(app.geometry.area.iloc[0] / 1e4)
+
+
+def test_load_sicar_app_gpkg_loose_filters_themes(tmp_path, extrema):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", MIXED_ROWS)
+    _assert_only_app_themes(load_sicar_app(sicar, extrema, **FILTER), extrema)
+
+
+def test_load_sicar_app_gpkg_in_nested_zip(tmp_path, extrema):
+    gpkg = _write_gpkg(tmp_path / "work" / "MG_Extrema_APP.gpkg", MIXED_ROWS)
+    inner = tmp_path / "work" / "inner.zip"
+    with zipfile.ZipFile(inner, "w") as z:
+        z.write(gpkg, f"pasta/{gpkg.name}")
+    sicar = tmp_path / "sicar"
+    sicar.mkdir()
+    with zipfile.ZipFile(sicar / "pacote.zip", "w") as z:
+        z.write(inner, inner.name)
+    _assert_only_app_themes(load_sicar_app(sicar, extrema, **FILTER), extrema)
+
+
+def test_load_sicar_app_gpkg_without_filter_keeps_all_themes(tmp_path, extrema):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", MIXED_ROWS)
+    app = load_sicar_app(sicar, extrema)  # sem filtro: padrão do parâmetro
+    assert app.to_crs("EPSG:4326").union_all().intersects(BOX_VEREDA)
+
+
+def test_load_sicar_app_gpkg_theme_match_ignores_accents_and_case(tmp_path, extrema):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", [("AREA DE PRESERVACAO PERMANENTE DE RIOS", BOX_APP), ("Vereda", BOX_VEREDA)])
+    app = load_sicar_app(sicar, extrema, **FILTER)
+    assert app.to_crs("EPSG:4326").union_all().area == pytest.approx(BOX_APP.area, rel=1e-3)
+
+
+def test_load_sicar_app_gpkg_only_dicionario(tmp_path, extrema):
+    """Sem camada com geometria nem camada de APP, o erro leva à Tarefa 11 (APP derivada da drenagem)."""
+    sicar = tmp_path / "sicar"
+    sicar.mkdir()
+    pyogrio.write_dataframe(pd.DataFrame({"name_column": ["nom_tema"]}), sicar / "dic.gpkg", layer="DICIONARIO", driver="GPKG")
+    with pytest.raises(FileNotFoundError, match="no APP layer in SICAR package"):
+        load_sicar_app(sicar, extrema, **FILTER)
+
+
+def test_load_sicar_app_gpkg_layer_without_theme_field(tmp_path, extrema):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", MIXED_ROWS, tema_field=None)
+    with pytest.raises(ValueError, match="nom_tema"):
+        load_sicar_app(sicar, extrema, **FILTER)
+
+
+def test_load_sicar_app_gpkg_no_feature_passes_filter(tmp_path, extrema):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", [("Vereda", BOX_VEREDA), ("Área de topo de morro", BOX_TOPO)])
+    with pytest.raises(ValueError, match="Área de Preservação Permanente"):
+        load_sicar_app(sicar, extrema, **FILTER)
+
+
+@pytest.mark.parametrize("layer", ["APP", "app_rios", "APPS", "Área de Preservação Permanente", "AREA DE PRESERVACAO PERMANENTE"])
+def test_load_sicar_app_gpkg_layer_name_recognised(tmp_path, extrema, layer):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "pacote.gpkg", [(TEMA_APP, BOX_APP)], layer=layer)
+    app = load_sicar_app(sicar, extrema, **FILTER)
+    assert app.to_crs("EPSG:4326").union_all().area == pytest.approx(BOX_APP.area, rel=1e-3)
+
+
+@pytest.mark.parametrize("layer", ["APPROVED", "AREA_IMOVEL"])
+def test_load_sicar_app_gpkg_other_layer_ignored(tmp_path, extrema, layer):
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "pacote.gpkg", [(TEMA_APP, BOX_APP)], layer=layer)
+    with pytest.raises(FileNotFoundError, match="no APP layer in SICAR package"):
+        load_sicar_app(sicar, extrema, **FILTER)
+
+
+def test_data_cfg_has_theme_filter(data_cfg):
+    assert data_cfg["app"]["sicar_tema_field"] == "nom_tema"
+    assert data_cfg["app"]["sicar_tema_contains"] == "Área de Preservação Permanente"
+
+
+def test_step_app_uses_theme_filter_from_yaml(tmp_path, data_cfg, extrema, capsys):
+    """``--step app`` repassa o filtro do YAML: com um GPKG de temas mistos, só os temas de APP entram."""
+    spec = importlib.util.spec_from_file_location("layers", repo_path("scripts/03_app_layers.py"))
+    layers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(layers)
+    sicar = tmp_path / "sicar"
+    _write_gpkg(sicar / "MG_Extrema_APP.gpkg", MIXED_ROWS)
+    raw = tmp_path / "raw"
+    (raw / "limites").mkdir(parents=True)
+    extrema.to_crs("EPSG:4326").to_file(raw / "limites" / "extrema_ibge.geojson", driver="GeoJSON")
+    cfg = {
+        **data_cfg,
+        "paths": {**data_cfg["paths"], "raw": str(raw), "vector": str(tmp_path / "vector")},
+        "app": {**data_cfg["app"], "sicar_dir": str(sicar)},
+    }
+    layers.step_app(cfg, {"extrema": {"ibge_code": 3125101}})
+    assert capsys.readouterr().out.strip().endswith("source=sicar")
+    gravado = gpd.read_file(tmp_path / "vector" / "app.gpkg").to_crs(extrema.crs)  # o GPKG regrava o WKT como EPSG
+    _assert_only_app_themes(gravado, extrema)
 
 
 def test_load_sicar_app_clips_and_dissolves(tmp_path, extrema):

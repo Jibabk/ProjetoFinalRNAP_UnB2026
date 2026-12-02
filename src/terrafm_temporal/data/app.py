@@ -4,12 +4,14 @@ from __future__ import annotations
 import re
 import shutil
 import tempfile
+import unicodedata
 import urllib.request
 import zipfile
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pyogrio
 import rasterio
 from geopandas import GeoDataFrame
 from rasterio.enums import Resampling
@@ -33,6 +35,7 @@ from terrafm_temporal.utils import repo_path
 
 _CHUNK = 1024 * 1024  # 1 MiB
 _APP_NAME = re.compile(r"^APPS?(_|\.|$)", re.IGNORECASE)  # APP.shp, APPS.shp, APP_TOPO.shp; não APPROVED.shp
+_APP_LAYER_LONG = "AREA DE PRESERVACAO PERMANENTE"  # nome por extenso da camada, sem acento
 _SHP_SIDECARS = {".shp", ".shx", ".dbf", ".prj", ".cpg"}
 _SICAR_CRS = "EPSG:4674"  # SIRGAS 2000, o CRS do SICAR; vale se o .prj não existir
 _DEM_PAD_DEG = 0.02  # folga na leitura do MDE: a caixa reprojetada ultrapassa a janela nos cantos
@@ -147,17 +150,39 @@ def test_zone(posses: GeoDataFrame, buffer_m: float) -> GeoDataFrame:
     return GeoDataFrame(geometry=[posses.geometry.union_all().buffer(buffer_m)], crs=posses.crs)
 
 
-def _app_shapefiles(src: Path, workdir: Path) -> list[Path]:
-    """Acha os shapefiles de APP em ``src`` (pasta, ``.shp`` ou zip), entrando em zips aninhados.
+def _fold(text: str) -> str:
+    """Texto sem acentos e em maiúsculas, para comparar nomes de camada e de tema."""
+    decomposed = unicodedata.normalize("NFKD", str(text))
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).upper()
 
-    Dos zips só se extraem os arquivos do shapefile de APP (e os zips internos), com o nome base,
-    para uma subpasta nova de ``workdir``. Os demais, como AREA_IMOVEL, não são tocados.
+
+def _is_app_layer(layer: str) -> bool:
+    """Camada de APP pelo nome: ``APP``/``APPS``/``APP_*`` ou 'Área de Preservação Permanente'."""
+    return bool(_APP_NAME.match(layer)) or _fold(layer) == _APP_LAYER_LONG
+
+
+def _gpkg_app_layers(gpkg: Path) -> list[tuple[Path, str | None]]:
+    """Camadas de APP de um GPKG. Camadas sem geometria (ex.: DICIONARIO) são ignoradas.
+
+    Se o nome do arquivo casa com a regex de APP (ex.: ``APP.gpkg``), vale toda camada com geometria.
     """
-    found: list[Path] = []
+    by_file = bool(_APP_NAME.match(gpkg.name))
+    return [(gpkg, name) for name, geom in pyogrio.list_layers(gpkg) if geom is not None and (by_file or _is_app_layer(name))]
+
+
+def _app_sources(src: Path, workdir: Path) -> list[tuple[Path, str | None]]:
+    """Acha as fontes de APP em ``src`` (pasta, ``.shp``, ``.gpkg`` ou zip), entrando em zips aninhados.
+
+    Devolve pares ``(arquivo, camada)``; a camada é ``None`` nos shapefiles. Dos zips só se extraem
+    os arquivos do shapefile de APP, os GPKG (o nome da camada só se conhece abrindo o arquivo)
+    e os zips internos, com o nome base, para uma subpasta nova de ``workdir``.
+    Os demais, como AREA_IMOVEL, não são tocados.
+    """
+    found: list[tuple[Path, str | None]] = []
     if src.is_dir():
         for f in sorted(src.rglob("*")):
             if f.is_file():
-                found += _app_shapefiles(f, workdir)
+                found += _app_sources(f, workdir)
     elif src.suffix.lower() == ".zip":
         with zipfile.ZipFile(src) as z:
             dirs: dict[str, Path] = {}
@@ -166,40 +191,69 @@ def _app_shapefiles(src: Path, workdir: Path) -> list[Path]:
                     continue
                 member = Path(info.filename)
                 ext = member.suffix.lower()
-                if ext == ".zip":
+                if ext in (".zip", ".gpkg"):
                     inner = workdir / f"zip{len(list(workdir.iterdir()))}"
                     inner.mkdir()
                     target = inner / member.name  # só o nome base: evita caminhos com ".."
                     with z.open(info) as fi, open(target, "wb") as fo:
                         shutil.copyfileobj(fi, fo)
-                    found += _app_shapefiles(target, workdir)
+                    found += _app_sources(target, workdir)
                 elif ext in _SHP_SIDECARS and _APP_NAME.match(member.name):
                     d = dirs.setdefault(str(member.parent), workdir / f"shp{len(list(workdir.iterdir()))}")
                     d.mkdir(exist_ok=True)
                     with z.open(info) as fi, open(d / member.name, "wb") as fo:
                         shutil.copyfileobj(fi, fo)
                     if ext == ".shp":
-                        found.append(d / member.name)
+                        found.append((d / member.name, None))
     elif src.suffix.lower() == ".shp" and _APP_NAME.match(src.name):
-        found.append(src)
+        found.append((src, None))
+    elif src.suffix.lower() == ".gpkg":
+        found += _gpkg_app_layers(src)
     return found
 
 
-def load_sicar_app(sicar_dir: Path, extrema: GeoDataFrame) -> GeoDataFrame:
+def _filter_tema(g: GeoDataFrame, field: str, contains: str, origin: str) -> GeoDataFrame:
+    """Mantém as feições cujo campo ``field`` contém ``contains`` (sem acento nem maiúsculas)."""
+    if field not in g.columns:
+        raise ValueError(f"APP layer {origin} has no theme field {field!r} (columns: {list(g.columns)})")
+    key = _fold(contains)
+    keep = g[field].map(lambda v: isinstance(v, str) and key in _fold(v))
+    return g[keep.astype(bool)]
+
+
+def load_sicar_app(
+    sicar_dir: Path,
+    extrema: GeoDataFrame,
+    tema_field: str | None = None,
+    tema_contains: str | None = None,
+) -> GeoDataFrame:
     r"""APP do pacote SICAR, no CRS de ``extrema``, recortada ao município e dissolvida (uma linha, ``area_ha``).
 
     Procura, em ``sicar_dir`` e dentro de zips aninhados, shapefiles cujo nome casa com
-    ``^APPS?(_|\.|$)`` (sem diferenciar maiúsculas). Shapefile sem CRS é tomado como SIRGAS 2000.
+    ``^APPS?(_|\.|$)`` (sem diferenciar maiúsculas) e camadas de GPKG com esse nome (ou chamadas
+    'Área de Preservação Permanente'); camadas sem geometria são ignoradas. Vale o CRS declarado
+    no arquivo; sem CRS, o SIRGAS 2000.
+
+    Se ``tema_field`` e ``tema_contains`` são dados, entram só as feições cujo campo ``tema_field``
+    contém ``tema_contains``, comparando sem acentos nem maiúsculas. Campo ausente ou nenhuma
+    feição aprovada levanta ``ValueError``. Sem os dois, nenhuma feição é descartada.
     """
     sicar_dir = Path(sicar_dir)
+    filtering = tema_field is not None and tema_contains is not None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        paths = _app_shapefiles(sicar_dir, Path(tmp)) if sicar_dir.exists() else []
-        if not paths:
+        sources = _app_sources(sicar_dir, Path(tmp)) if sicar_dir.exists() else []
+        if not sources:
             raise FileNotFoundError(f"no APP layer in SICAR package {sicar_dir}")
         layers = []
-        for p in paths:
-            g = gpd.read_file(p)
+        for path, layer in sources:
+            g = gpd.read_file(path, layer=layer) if layer is not None else gpd.read_file(path)
+            if filtering:
+                g = _filter_tema(g, tema_field, tema_contains, f"{path.name}:{layer}" if layer else path.name)
             layers.append(g.set_crs(_SICAR_CRS) if g.crs is None else g)
+    if filtering and sum(len(g) for g in layers) == 0:
+        raise ValueError(
+            f"no feature in APP layer(s) of {sicar_dir} has {tema_field} containing {tema_contains!r}"
+        )
     geoms = []
     for g in layers:
         geoms += list(make_valid(g.to_crs(extrema.crs).geometry.values))
@@ -208,7 +262,7 @@ def load_sicar_app(sicar_dir: Path, extrema: GeoDataFrame) -> GeoDataFrame:
     merged = make_valid(unary_union(geoms)).intersection(clip)
     polys = [g for g in get_parts(merged) if isinstance(g, Polygon) and not g.is_empty]
     if not polys:
-        raise ValueError(f"APP layer has no area inside Extrema ({len(paths)} shapefile(s) in {sicar_dir})")
+        raise ValueError(f"APP layer has no area inside Extrema ({len(sources)} source layer(s) in {sicar_dir})")
     geom = make_valid(unary_union(polys))
     polys = [g for g in get_parts(geom) if isinstance(g, Polygon) and not g.is_empty]
     geom = MultiPolygon(polys)
