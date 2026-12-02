@@ -419,7 +419,7 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 
 ### [2026-12-02] F2 Embeddings: tokens do TerraFM-B, dataset e sondagem de sanidade
 - Etapa: modelo
-- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orquestrador) com subagentes Claude Sonnet 5.5 (model-engineer, revisores, results-auditor)
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orquestrador) com subagentes Claude Sonnet 5.5 (model-engineer, revisores, results-auditor); um subagente de correção de documentação rodou em Claude Haiku 5.5 (commit 59bade3) e a revisão final da branch, em Claude Opus (opus)
 - Pedido do aluno: executar o plano da F2 (`docs/superpowers/plans/2026-12-02-f2-embeddings.md`): extrair os tokens de patch do TerraFM-B congelado para todas as datas do cubo de Extrema, montar o dataset de tokens e passar a sondagem linear de sanidade (§4.7); a extração completa rodou nesta máquina (GTX 1650), por decisão do aluno (P3).
 - O que a IA fez:
   - Tarefas 1 a 6, commits `9975d29`, `7ee2205`, `8daf1a2`, `807050e`, `b1e39b6` e o de fechamento;
@@ -431,9 +431,10 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - extração completa: `DONE n_recortes=73 n_dates=207` em `outputs/logs/f2_tokens_extrema.log`;
   - sondagem: `PROBE date=2024-07-27 n_train=8947 n_val=2932 bal_acc_val=0.9112 passed=True run=...\outputs\runs\20261202-1351_sanity_probe` (`outputs/logs/f2_sanity_probe.log`);
   - tamanho de `data/tokens/`: `4.0G` (`du -sh`), `4188735079` bytes (`du -sb`);
-  - suíte completa: `240 passed, 1 warning in 176.48s (0:02:56)`.
+  - suíte completa: `240 passed, 1 warning in 163.84s (0:02:43)` (`outputs/logs/f2_pytest_final.log`), sem falha nem skip;
+  - o aviso é `RuntimeWarning: DeprecationWarning: 'Memory' driver is deprecated since GDAL 3.11` em `tests/test_watershed.py::test_load_posses_on_synthetic_dem`, vindo de `rasterio/features.py:129` (biblioteca, não do código do projeto).
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros:
-  - A primeira tentativa da extração completa travou sem erro às 14:04:57, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final (`outputs/logs/f2_tokens_extrema.log`) tem 71 linhas `RECORTE ... written=206`, uma `RECORTE r044c048 written=26 s=7.3` (a retomada do recorte interrompido) e `SKIP r044c047`.
+  - A primeira tentativa da extração completa travou sem erro, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). A sessão principal percebeu a trava às 14:04:57 (horário que ela informou); a última escrita em `outputs/logs/f2_tokens_extrema_try1_hang.log` foi às 14:03:32 (mtime do arquivo, `stat`). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final (`outputs/logs/f2_tokens_extrema.log`) tem 71 linhas `RECORTE ... written=206`, uma `RECORTE r044c048 written=26 s=7.3` (a retomada do recorte interrompido) e `SKIP r044c047`.
   - No mini, a similaridade de cosseno entre fp16 e fp32 foi conferida só contra o limiar de 0,99; o valor não foi impresso.
   - A regra de corte do §7 não foi aplicada, por decisão do aluno.
