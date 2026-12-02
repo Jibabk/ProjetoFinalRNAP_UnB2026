@@ -438,3 +438,21 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - A primeira tentativa da extração completa travou sem erro, no recorte r044c048 (por volta da data de índice 181), depois de `RECORTE r044c047 written=206 s=93.3`. A causa não foi identificada (sem suspensão nem erro de GPU no log do sistema). A sessão principal percebeu a trava às 14:04:57 (horário que ela informou); a última escrita em `outputs/logs/f2_tokens_extrema_try1_hang.log` foi às 14:03:32 (mtime do arquivo, `stat`). O processo foi encerrado e a extração relançada, com retomada; o log da tentativa está em `outputs/logs/f2_tokens_extrema_try1_hang.log`. Por isso o log final (`outputs/logs/f2_tokens_extrema.log`) tem 71 linhas `RECORTE ... written=206`, uma `RECORTE r044c048 written=26 s=7.3` (a retomada do recorte interrompido) e `SKIP r044c047`.
   - No mini, a similaridade de cosseno entre fp16 e fp32 foi conferida só contra o limiar de 0,99; o valor não foi impresso.
   - A regra de corte do §7 não foi aplicada, por decisão do aluno.
+
+### [2026-12-02] Sessão principal da F2: orquestração, extração completa e PR
+- Etapa: modelo
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: executar o plano da F2 com o agente orchestrator, rodar a extração completa na sessão principal, verificar suíte e diff, fazer o push da branch `f2-embeddings` e abrir o PR para a main, sem merge.
+- O que a IA fez:
+  - commit `f7febe1` com o plano da F2 e a entrada anterior do registro;
+  - perguntou ao aluno os dois pontos que vieram em aberto: P3 (decidido depois do mini: rodar nesta máquina, GTX 1650) e a regra de corte do §7 (não aplicar; o PLANO §7 não mudou);
+  - despachou o orchestrator (Tasks 1–5), rodou em segundo plano a extração completa `scripts/04_extract_tokens.py --aoi extrema` com log em `outputs/logs/f2_tokens_extrema.log` e acompanhou pelo log; retomou o orchestrator para a Task 6 e a revisão final;
+  - rodou a suíte completa (`outputs/logs/f2_pytest_main_session.log`), conferiu o diff `main..f2-embeddings`, fez o push e abriu o PR.
+- Resultado:
+  - extração: `DONE n_recortes=73 n_dates=207`;
+  - suíte: `240 passed, 1 warning in 169.61s (0:02:49)`, sem falha nem skip;
+  - `git diff --name-only main..HEAD` sem nenhum arquivo de `data/`, `outputs/`, `*.zarr` ou `*.pth`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - A primeira tentativa da extração travou sem erro (processo vivo, tempo de CPU parado, GPU sem erro no log do sistema); a causa não foi identificada. Correção de horário da entrada anterior: 14:04:57 é o mtime da última gravação no armazém (`data/tokens/r044c048.zarr/tokens/c/181/0/0`), não o momento em que a trava foi percebida; a sessão principal só a notou por volta de 14:32, quando o monitor expirou sem eventos, e então encerrou o processo, guardou o log como `outputs/logs/f2_tokens_extrema_try1_hang.log` e relançou com retomada.
+  - O monitor da primeira tentativa só procurava erros e `DONE`, por isso a trava ficou cerca de 27 min sem ser percebida; na segunda tentativa havia um alarme de inatividade.
