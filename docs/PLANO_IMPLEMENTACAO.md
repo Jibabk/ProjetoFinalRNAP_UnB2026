@@ -110,7 +110,7 @@
 - **Sub-bacia das Posses:** delimitação pelo MDE Copernicus GLO-30 (público), com preenchimento de depressões e D8 a partir do exutório confirmado pelo aluno (decisão de 25/11/2026). Aceite: área a ±10% de 1.196,7 ha e caixa a ≤0,005° da caixa da Embrapa (§9.4). A BHO da ANA não nomeia o Ribeirão das Posses. Plano B: polígono digitalizado a partir do mapa do programa. Histórico do P4 (2026-12-01/02): o 1º ponto do aluno caiu numa encosta do MDE e deu 0,6 ha (falhou no aceite); o exutório final (−46,23197; −22,83386) fica no canal das Posses do MDE e foi escolhido pelo aluno em 2026-12-02.
 
 ### 3.6 Volume estimado
-- **Recortes:** ~50–70 recortes de 224×224 intersectam o município. Isso dá ~207 passos × ~1,35 MB por recorte e data ≈ **15–20 GB** sem compressão, e menos com Zarr comprimido.
+- **Recortes:** 73 recortes de 224×224 intersectam o município (medido na F1). Isso dá 73 × 207 passos × ~1,35 MB por recorte e data ≈ **20 GB** sem compressão, e menos com Zarr comprimido.
 - **Tokens do TerraFM:** 196×768 em fp16 ≈ 0,3 MB por recorte e data, o que dá ≈ **3–5 GB**.
 - **Inferência:** ~15 mil passagens do ViT-B, alguns minutos na RTX 2070. O gargalo é o download.
 

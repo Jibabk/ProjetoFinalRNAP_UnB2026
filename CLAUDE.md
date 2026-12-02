@@ -39,7 +39,11 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
 ## Fatos técnicos já verificados (não redescobrir)
 - **BDC:**
   - STAC: `https://data.inpe.br/bdc/stac/v1/`, coleção `S2-16D-2` (composições LCF de 16 dias, 10 m, de 2017-01-01 em diante, grade `BDC_SM_V2`, projeção Albers).
-  - Bandas: `B01 B02 B03 B04 B05 B06 B07 B08 B8A B09 B11 B12`, com escala 1e-4 e nodata 0. O STAC declara uint16 (`eo:bands`, DN de 0 a 10000), mas os COGs estão gravados em int16 (conferido em 25/11/2026 no item `S2-16D_V2_029030_20240625`). Converta para uint16 na leitura, depois de checar que não há negativos. `PROVENANCE` é int16 com nodata −1.
+  - Bandas: `B01 B02 B03 B04 B05 B06 B07 B08 B8A B09 B11 B12`, com escala 1e-4 e nodata 0. O STAC declara uint16 (`eo:bands`, DN de 0 a 10000), mas os COGs estão gravados em int16 (conferido em 25/11/2026 no item `S2-16D_V2_029030_20240625`). Converta para uint16 na leitura. `PROVENANCE` é int16 com nodata −1.
+  - **Inconsistências reais do BDC** (achadas no download de Extrema, 2026-12-01; o código as trata e o plano de F1 registra as decisões):
+    - **dtype misto entre tiles da mesma data:** o `SCL` de 2017-05-09 é uint8 num tile e int16 noutro. A leitura promove para o tipo inteiro comum, sem perda;
+    - **COG sem CRS:** o `B03` do tile 029029 em 2017-06-10 vem sem georreferência (pixel de 1, origem em 0,0). A leitura herda o CRS e o transform de uma banda irmã do mesmo item e registra `WARN nogeo`;
+    - **DN negativo pequeno:** DN entre −1000 e −1 vira 1 e o pixel continua válido (`WARN neg`, limite `bdc.neg_dn_clip_min` em `configs/data.yaml`); abaixo de −1000 a leitura falha. Na F1 houve 61 ocorrências distintas nos logs de `outputs/logs/f1_bdc_extrema*.log`, mais em B01 a B04.
   - Auxiliares: `SCL`, `CLEAROB` (0 = sem observação limpa) e `PROVENANCE` (dia do ano da aquisição escolhida).
   - **Não há Sentinel-1 no BDC.**
   - Os assets abrem sem token: um GET parcial de um COG respondeu 206 em 25/11/2026.
