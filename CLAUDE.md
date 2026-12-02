@@ -34,6 +34,7 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
   - scripts: `conda run -n rnap --no-capture-output python scripts/<NN>_<nome>.py --config configs/<arquivo>.yaml`;
   - pesos do TerraFM-B: `conda run -n rnap --no-capture-output python scripts/00_download_weights.py --config configs/model/terrafm.yaml`;
   - testes: `conda run -n rnap --no-capture-output python -m pytest tests -q`. Sem rede, acrescente `-m "not network"`; sem GPU, `-m "not gpu"`; sem os dois, um só `-m "not network and not gpu"` (com dois `-m`, o pytest usa só o último).
+  - dados da F1, nesta ordem (logs em outputs/logs/, com mkdir -p antes): `python -u scripts/01_download_bdc.py --aoi mini|extrema`; `scripts/03_app_layers.py --step posses` e `--step app`; `scripts/02_labels_mapbiomas.py` (precisa do GEE autenticado; projeto por `earthengine set_project` ou `EE_PROJECT`); `scripts/03b_reference_points.py` (não sobrescreve o CSV).
 
 ## Fatos técnicos já verificados (não redescobrir)
 - **BDC:**
