@@ -472,3 +472,26 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - Os hiperparâmetros do plano (d, d_state, lr, épocas, paciência, decodificador) são escolhas da IA ancoradas no PLANO e no MambaSL, não validadas em dados; o aluno os aprova junto com o plano.
   - Fato verificado no código instalado: o `mambapy` 1.2.0 não tem opção para remover o termo D (`MambaBlock.D` é sempre `nn.Parameter`); o plano o troca por um buffer de zeros.
   - O "referência concluída" do C3 continua pendente, porque os 200 pontos ainda não foram interpretados.
+
+### [2026-12-03] Execução da F3: modelos P e B3, treino e avaliação
+- Etapa: modelo
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orquestrador, com consultas ao advisor); subagentes: model-engineer (sonnet; opus na implementação da T2), revisores general-purpose (sonnet), results-auditor (sonnet) e revisão final general-purpose (opus)
+- Pedido do aluno: executar o plano da F3 (`docs/superpowers/plans/2026-12-02-f3-modelos.md`): implementar P (Mamba temporal) e B3 (média anual), treinar os dois na área toda nesta máquina (GTX 1650), avaliar em `val` e `test` contra o MapBiomas e registrar as decisões no PLANO.
+- O que a IA fez:
+  - T1: model-engineer sonnet (implementação e correção); T2: model-engineer opus (implementação) e sonnet (correção); T3 a T7: model-engineer sonnet; T8: model-engineer sonnet, results-auditor sonnet e revisão final opus; revisores general-purpose sonnet em T1 a T7;
+  - a sessão principal rodou `scripts/05b_annual_features.py --aoi extrema` (`DONE n_recortes=73 n_years=9`) e os treinos completos de P e B3 (`outputs/runs/20261202-2353_p_mamba` e `outputs/runs/20261203-0053_b3`);
+  - correções vindas da revisão: NDVI/NBR por data (T1); testes do alcance entre anos e de lote (T2); tabela rastreável ao eval json e ids do split (T6); predição em fp32 com erro em logit não finito (commit `e35d3a6`);
+  - T8: reavaliou as duas rodadas em `val` e `test`, acrescentou `test_runs_have_required_files` e `test_table_matches_eval_files` e registrou as decisões no §4.2 e no §4.5 do PLANO.
+- Resultado:
+  - teste, pixels do MapBiomas (`outputs/tables/f3_p_vs_b3.md`): p_mamba bal_acc 0.8787, f1_forest 0.7657; b3 bal_acc 0.8902, f1_forest 0.7994; n = 5419008 nos dois;
+  - validação (`outputs/tables/f3_p_vs_b3_val.md`): p_mamba bal_acc 0.9044, f1_forest 0.8716; b3 bal_acc 0.9164, f1_forest 0.8899; n = 6756462;
+  - nesta rodada, B3 ficou acima de P nas duas métricas, nos dois conjuntos (uma semente);
+  - o bal_acc de `eval_val.json` coincide com o `val_bal_acc` de `metrics.json` nas duas rodadas;
+  - suíte: `314 passed, 1 warning` (`outputs/logs/f3_pytest_final.log`), sem falha nem skip.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - R7: a Conv1d de entrada de P (kernel 5, não causal), aplicada à série compactada, deixa os 2 últimos passos válidos de um ano verem até 2 passos válidos do ano seguinte; o aluno aceitou em 2026-12-03 e o teste `test_mamba_head_cross_year_reach_is_bounded` limita o alcance;
+  - R9: a primeira avaliação do teste foi descartada, porque `predict_split` usava autocast fp16 e os logits saíam NaN em Extrema; foi corrigido no commit `e35d3a6` (predição em fp32, erro em logit não finito) e a avaliação foi refeita, sobrescrevendo as saídas antigas;
+  - os pontos de referência ainda não foram interpretados (`gold=not_interpreted`), então o "referência concluída" do C3 continua pendente e as métricas por pixel são contra o MapBiomas, o rótulo fraco, e não contra a referência;
+  - uma semente apenas (2026); as 3 sementes do §4.5 ficam para a F5;
+  - os hiperparâmetros são escolhas da IA ancoradas no PLANO e no MambaSL, não varridas.

@@ -4,6 +4,8 @@ Rodam sobre ``data/annual/`` (Extrema) e ``data/annual_mini/``. Se um armazém f
 """
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 import torch
@@ -48,3 +50,38 @@ def test_model_forward_real_item(cfg_path):
         logits = model(batch)
     assert logits.shape == (1, 9, 224, 224)
     assert torch.isfinite(logits).all()
+
+
+def _latest_full_run(suffix):
+    """Rodada mais recente de ``*_<suffix>`` que não é de fumaça (lê ``metrics.json``)."""
+    runs_dir = repo_path(dcfg["paths"]["runs"])
+    for d in sorted(runs_dir.glob(f"*_{suffix}"), reverse=True):
+        mfile = d / "metrics.json"
+        if mfile.exists() and not json.loads(mfile.read_text(encoding="utf-8")).get("smoke", False):
+            return d
+    raise AssertionError(f"no non-smoke run for *_{suffix}")
+
+
+def test_runs_have_required_files():
+    for suffix in ("p_mamba", "b3"):
+        d = _latest_full_run(suffix)
+        for name in ("config.yaml", "metrics.json", "train_log.csv", "model.pth", "eval_test.json"):
+            assert (d / name).exists(), f"{d.name}/{name}"
+
+
+def test_table_matches_eval_files():
+    rows = {}
+    table = repo_path(dcfg["paths"]["tables"]) / "f3_p_vs_b3.md"
+    for line in table.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 5 and cells[0] in ("p_mamba", "b3"):
+            rows[cells[0]] = cells
+    assert set(rows) == {"p_mamba", "b3"}
+    for suffix in ("p_mamba", "b3"):
+        d = _latest_full_run(suffix)
+        pix = json.loads((d / "eval_test.json").read_text(encoding="utf-8"))["pixel"]["all"]
+        _, run, bal, f1, n = rows[suffix]
+        assert run == d.name
+        assert bal == f"{pix['bal_acc']:.4f}"
+        assert f1 == f"{pix['f1_forest']:.4f}"
+        assert int(n) == pix["n"]
