@@ -514,3 +514,20 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Limitações/erros:
   - o R9 (predição em fp32 depois dos logits NaN com autocast fp16) foi decidido pelo orchestrator como correção de bug e está no PLANO §4.2; falta o aceite explícito do aluno;
   - o tempo e a memória de Extrema na GTX 1650 não foram medidos antes do treino; a máquina foi escolhida pelo aluno sem esse número.
+
+### [2026-12-03] F4: baselines B1, B2, Ref e ablação A2 (P-LTAE) executadas pelo orchestrator
+- Etapa: modelo / experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orchestrator), com implementadores model-engineer/sonnet e revisores general-purpose/sonnet
+- Pedido do aluno: executar o plano da F4 na branch `f4-baselines`: baselines B1 (limiar de NDVI/NBR), B2 (TempCNN por pixel) e Ref (MapBiomas), mais a A2 (P-LTAE, leitura (a) de P4), e comparar tudo com P e B3 da F3 numa tabela única.
+- O que a IA fez:
+  - implementou a cabeça L-TAE com softmax mascarado, a TempCNN, as amostras por pixel de B2, o ajuste de limiar de B1 e a rodada Ref, com testes e commits na branch `f4-baselines`;
+  - rodou treinos de fumaça no mini-AOI; os treinos completos de P-LTAE e B2, B1 e Ref rodaram em `outputs/runs/20261203-1159_p_ltae`, `20261203-1249_b2`, `20261203-1307_b1` e `20261203-1307_ref_mapbiomas`, todos a partir de `b3de8aa` com `git_dirty: false`;
+  - avaliou `val` e `test` com `scripts/07_evaluate.py`, usando `--from-eval` para P e B3, e gerou `outputs/tables/f4_test.md` e `outputs/tables/f4_val.md` (logs em `outputs/logs/f4_eval_test.log` e `f4_eval_val.log`);
+  - acrescentou os testes `test_f4_runs_have_required_files` e `test_f4_table_matches_eval_files`, e as decisões da F4 ao §4.4 e §4.6 do PLANO.
+- Resultado: as tabelas e as métricas estão nos arquivos acima; a suíte completa registrou `359 passed, 1 warning in 304.56s (0:05:04)` em `outputs/logs/f4_pytest_final.log`. Os `eval_*.json` de P e B3 da F3 não mudaram (mtimes iguais antes e depois da avaliação).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - os pontos de referência ainda não estão interpretados (`y2017..y2025` vazios em `data/gold/pontos_referencia.csv`), então as colunas `ref_*` da tabela saem "—" e a reavaliação com `--gold` fica pendente;
+  - uma semente apenas (2026); sementes extras, A1 e A3 ficam para a F5;
+  - na Ref, o rótulo −1 vira 0 (contagem em `outputs/runs/20261203-1307_ref_mapbiomas/metrics.json`);
+  - hiperparâmetros são escolhas do plano, não varridas.

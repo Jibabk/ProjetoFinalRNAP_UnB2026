@@ -4,9 +4,12 @@ Rodam sobre ``data/pixel_samples/`` e ``data/annual/`` (Extrema). Se um armazém
 """
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 import torch
+import yaml
 from torch.utils.data import DataLoader
 
 from terrafm_temporal.data.dataset import TokenDataset
@@ -60,3 +63,56 @@ def test_tempcnn_forward_real_pixels():
         logits = model(pairs)
     assert logits.shape == (1024,)
     assert torch.isfinite(logits).all()
+
+
+# --- Aceites da avaliação da F4: arquivos das rodadas e tabela ---------------------------------------------
+
+F4_PATTERNS = {
+    "p_ltae": ("*_p_ltae", ["model.pth"]),
+    "b2": ("*_b2", ["model.pth"]),
+    "b1": ("*_b1", ["params.json"]),
+    "ref": ("*_ref_mapbiomas", []),
+}
+
+
+def _latest_full_run(pattern: str):
+    """Rodada mais recente do padrão cujo ``config.yaml`` tem ``aoi: extrema`` (descarta as de fumaça no mini)."""
+    runs = []
+    for d in sorted(repo_path("outputs/runs").glob(pattern)):
+        cfg = yaml.safe_load((d / "config.yaml").read_text(encoding="utf-8"))
+        if cfg.get("aoi") == "extrema":
+            runs.append(d)
+    assert runs, f"no full-AOI run for {pattern}"
+    return runs[-1]  # o nome começa por AAAAMMDD-HHMM, então a ordem alfabética é a cronológica
+
+
+def test_f4_runs_have_required_files():
+    for key, (pattern, extra) in F4_PATTERNS.items():
+        d = _latest_full_run(pattern)
+        for name in ["config.yaml", "metrics.json", "eval_test.json", *extra]:
+            assert (d / name).exists(), f"{key}: {d.name} lacks {name}"
+        cfg = yaml.safe_load((d / "config.yaml").read_text(encoding="utf-8"))
+        assert cfg["seed"] == 2026 and cfg["git_dirty"] is False, key
+
+
+def test_f4_table_matches_eval_files():
+    lines = (repo_path(dcfg["paths"]["tables"]) / "f4_test.md").read_text(encoding="utf-8").splitlines()
+    rows = {}
+    for ln in lines:
+        if ln.startswith("|") and not ln.startswith("|---") and not ln.startswith("| modelo"):
+            cells = [c.strip() for c in ln.strip("|").split("|")]
+            rows[cells[1]] = cells
+    for key, (pattern, _) in F4_PATTERNS.items():
+        d = _latest_full_run(pattern)
+        assert d.name in rows, f"{d.name} not in f4_test.md"
+        cells = rows[d.name]
+        res = json.loads((d / "eval_test.json").read_text(encoding="utf-8"))
+        m = res["pixel"]["all"]
+        if key == "ref":  # colunas por pixel são "—" por construção (seria 1,0 contra o próprio rótulo)
+            assert cells[2:5] == ["—", "—", "—"]
+        else:
+            assert cells[2] == f"{round(m['bal_acc'], 4):.4f}", key
+            assert cells[3] == f"{round(m['f1_forest'], 4):.4f}", key
+            assert cells[4] == str(m["n"]), key
+        if not isinstance(res["gold"], dict):  # pontos ainda não interpretados
+            assert cells[5:] == ["—"] * 6, key
