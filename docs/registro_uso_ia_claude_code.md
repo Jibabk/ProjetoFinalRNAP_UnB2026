@@ -495,3 +495,22 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - os pontos de referência ainda não foram interpretados (`gold=not_interpreted`), então o "referência concluída" do C3 continua pendente e as métricas por pixel são contra o MapBiomas, o rótulo fraco, e não contra a referência;
   - uma semente apenas (2026); as 3 sementes do §4.5 ficam para a F5;
   - os hiperparâmetros são escolhas da IA ancoradas no PLANO e no MambaSL, não varridas.
+
+### [2026-12-03] Condução da F3 pela sessão principal e fechamento da branch
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal, que despachou o agente orchestrator)
+- Pedido do aluno: executar o plano da F3 com o orchestrator, rodar na sessão principal os comandos longos (atributos anuais de Extrema e treinos completos), trazer os tempos do mini para a escolha da máquina, verificar a branch, fazer o push e abrir o PR sem merge.
+- O que a IA fez:
+  - criou a branch `f3-modelos` a partir da main (`c0ec0a2`) e fez o commit `2230daf` com o plano e a entrada anterior do registro;
+  - despachou o orchestrator e o retomou depois de cada parada (Task 1 Passo 7, Task 7 Passo 6 e Task 8);
+  - rodou em segundo plano `scripts/05b_annual_features.py --aoi extrema` (`outputs/logs/f3_annual_extrema.log`, termina com `DONE n_recortes=73 n_years=9`), com um monitor de erro, DONE e 10 min sem linha nova;
+  - perguntou ao aluno a máquina e o R7; o aluno escolheu esta máquina (GTX 1650) e aceitou o R7;
+  - rodou em cadeia os treinos de P e B3 a partir de `16fc56b` com a árvore limpa (`outputs/logs/f3_train_p.log` e `outputs/logs/f3_train_b3.log`, os dois terminam em `DONE`);
+  - conferiu que o diff main..f3-modelos não tem arquivos de data/, outputs/, *.zarr ou *.pth e rodou a suíte completa.
+- Resultado:
+  - a rodada de correções da revisão final (`704f934`) refez as avaliações; a tabela `outputs/tables/f3_p_vs_b3.md` traz os mesmos valores citados na entrada anterior;
+  - suíte completa rodada pela sessão principal em `704f934`: `316 passed, 1 warning in 170.27s`, sem falha nem skip (saída do terminal); `outputs/logs/f3_pytest_final.log` registra `316 passed, 1 warning in 171.89s`. Isso substitui o `314 passed` da entrada anterior, cujo log foi sobrescrito pela rodada de correções.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - o R9 (predição em fp32 depois dos logits NaN com autocast fp16) foi decidido pelo orchestrator como correção de bug e está no PLANO §4.2; falta o aceite explícito do aluno;
+  - o tempo e a memória de Extrema na GTX 1650 não foram medidos antes do treino; a máquina foi escolhida pelo aluno sem esse número.
