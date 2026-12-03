@@ -3,6 +3,7 @@
 /outputs/
 *.pth
 *.zarr
+*.npz
 
 # Python e ferramentas
 __pycache__/
