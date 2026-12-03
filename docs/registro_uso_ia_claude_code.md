@@ -456,3 +456,19 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Limitações/erros:
   - A primeira tentativa da extração travou sem erro (processo vivo, tempo de CPU parado, GPU sem erro no log do sistema); a causa não foi identificada. Correção de horário da entrada anterior: 14:04:57 é o mtime da última gravação no armazém (`data/tokens/r044c048.zarr/tokens/c/181/0/0`), não o momento em que a trava foi percebida; a sessão principal só a notou por volta de 14:32, quando o monitor expirou sem eventos, e então encerrou o processo, guardou o log como `outputs/logs/f2_tokens_extrema_try1_hang.log` e relançou com retomada.
   - O monitor da primeira tentativa só procurava erros e `DONE`, por isso a trava ficou cerca de 27 min sem ser percebida; na segunda tentativa havia um alarme de inatividade.
+
+### [2026-12-02] Merge da F2 e plano da F3
+- Etapa: modelo
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: fazer o merge do PR #2 (F2) e escrever o plano da F3 (modelos P e B3).
+- O que a IA fez:
+  - merge do PR #2 na main (merge commit `c0ec0a2`, mesmo estilo do PR #1), com `--match-head-commit`; main local atualizada; branch `f2-embeddings` mantida;
+  - leu o PLANO (§3.4, §4.2–§4.5, §5–§7, §9.5), o plano da F2, `data/dataset.py`, `configs/data.yaml`, `utils.py`, `mapbiomas.forest_target`, o CSV de referência e o código do `mambapy` 1.2.0 instalado;
+  - perguntou ao aluno: avaliação da F3 (MapBiomas agora; código dos pontos de referência pronto para rodar depois) e máquina dos treinos (decidir depois de medir a época no mini);
+  - escreveu `docs/superpowers/plans/2026-12-02-f3-modelos.md` (8 tarefas, sem commit).
+- Resultado: plano da F3 aguardando a revisão do aluno; a execução vai ser feita numa nova conversa.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - Os hiperparâmetros do plano (d, d_state, lr, épocas, paciência, decodificador) são escolhas da IA ancoradas no PLANO e no MambaSL, não validadas em dados; o aluno os aprova junto com o plano.
+  - Fato verificado no código instalado: o `mambapy` 1.2.0 não tem opção para remover o termo D (`MambaBlock.D` é sempre `nn.Parameter`); o plano o troca por um buffer de zeros.
+  - O "referência concluída" do C3 continua pendente, porque os 200 pontos ainda não foram interpretados.
