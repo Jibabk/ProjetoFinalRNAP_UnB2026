@@ -16,14 +16,18 @@ from pyproj import Transformer
 from sklearn.metrics import balanced_accuracy_score, f1_score
 from torch.utils.data import DataLoader
 
+from terrafm_temporal.data.annual import years_of_days
 from terrafm_temporal.data.dataset import TokenDataset
+from terrafm_temporal.data.pixels import N_CH, N_STEPS, year_series
 from terrafm_temporal.data.tiling import Grid
+from terrafm_temporal.models.baselines import TempCNN
 from terrafm_temporal.models.model import build_model
 from terrafm_temporal.postprocess import onset_year, regeneration_age
 from terrafm_temporal.utils import git_info, repo_path
 
 EVAL_SPLITS = ("val", "test")
 REF_YEAR = 2025  # idade = 2025 - início (PLANO §4.3)
+KINDS = ("token", "pixel", "threshold", "ref")
 ONSET_K = 2  # sequência mínima de anos de floresta que define o início
 
 
@@ -72,23 +76,31 @@ def _device(run_cfg: dict) -> torch.device:
     return torch.device("cpu" if name == "cuda" and not torch.cuda.is_available() else name)
 
 
-@torch.no_grad()
-def predict_split(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = None) -> Path:
-    """Prediz ``split`` com o ``model.pth`` da rodada e grava ``run_dir/pred_<split>/<id>.zarr``.
+def _write_pred(out_dir: Path, rid: str, yhat: np.ndarray, years: list[int]) -> None:
+    """Formato único de predição de todas as famílias: ``yhat bool[Y,S,S]``, ``onset``, ``age`` e ``year``."""
+    yhat = np.asarray(yhat, dtype=bool)
+    onset = onset_year(yhat, years, k=ONSET_K)
+    age = regeneration_age(onset, REF_YEAR)
+    g = zarr.open_group(str(out_dir / f"{rid}.zarr"), mode="w")
+    g.create_array("yhat", data=yhat)
+    g.create_array("onset", data=onset)
+    g.create_array("age", data=age)
+    g.create_array("year", data=np.asarray(years, dtype=np.int16))
 
-    Cada Zarr tem ``yhat bool[Y,S,S]``, ``onset int16[S,S]`` (k=2), ``age int16[S,S]`` e ``year[Y]``.
-    O ``aoi`` sai de ``config.yaml``; se for passado, tem de coincidir com ele.
-    """
-    run_dir = Path(run_dir)
-    run_cfg = _run_config(run_dir)
-    aoi = _check_aoi(run_cfg, aoi)
-    ds = _dataset(data_cfg, split, aoi, annual=True)
+
+def _labels_years(ds: TokenDataset, i: int) -> tuple[np.ndarray, list[int]]:
+    """Rótulo ``forest int8[Y,S,S]`` e os anos dele, os mesmos de ``forest_of``."""
+    rid = ds.ids[i]
+    date = zarr.open_group(str(ds.tokens_dir / f"{rid}.zarr"), mode="r")["date"][:]
+    forest, years, _ = ds._forest_years(rid, date)
+    return forest, [int(y) for y in years]
+
+
+def _predict_token(run_dir: Path, run_cfg: dict, ds: TokenDataset, out_dir: Path) -> None:
     device = _device(run_cfg)
     model = build_model(run_cfg["model"]).to(device)
     model.load_state_dict(torch.load(run_dir / "model.pth", map_location=device))
     model.eval()
-    out_dir = run_dir / f"pred_{split}"
-    out_dir.mkdir(exist_ok=True)
     nw = int(run_cfg.get("train", {}).get("num_workers", 0))
     for batch in DataLoader(ds, batch_size=1, shuffle=False, num_workers=nw):
         batch = {k: (v.to(device) if isinstance(v, torch.Tensor) else v) for k, v in batch.items()}
@@ -96,14 +108,90 @@ def predict_split(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = N
         if not torch.isfinite(logits).all():
             raise RuntimeError(f"non-finite logits for {batch['recorte_id'][0]}")
         yhat = (logits > 0).cpu().numpy()
-        years = [int(y) for y in batch["years"][0].cpu()]
-        onset = onset_year(yhat, years, k=ONSET_K)
-        age = regeneration_age(onset, REF_YEAR)
-        g = zarr.open_group(str(out_dir / f"{batch['recorte_id'][0]}.zarr"), mode="w")
-        g.create_array("yhat", data=yhat)
-        g.create_array("onset", data=onset)
-        g.create_array("age", data=age)
-        g.create_array("year", data=np.asarray(years, dtype=np.int16))
+        _write_pred(out_dir, batch["recorte_id"][0], yhat, [int(y) for y in batch["years"][0].cpu()])
+
+
+def _predict_pixel(run_dir: Path, run_cfg: dict, data_cfg: dict, ds: TokenDataset, aoi: str, out_dir: Path) -> None:
+    """B2: série anual de cada pixel sobre o cubo inteiro, em float32 e sem autocast (R9)."""
+    mc = run_cfg["model"]
+    device = _device(run_cfg)
+    model = TempCNN(hidden=int(mc["hidden"]), kernel=int(mc["kernel"]), fc=int(mc["fc"]),
+                    dropout=float(mc["dropout"])).to(device)
+    model.load_state_dict(torch.load(run_dir / "model.pth", map_location=device))
+    model.float().eval()
+    chunk = int(mc["predict_chunk"])
+    cube_dir = repo_path(data_cfg["paths"]["cube_mini" if aoi == "mini" else "cube"])
+    for i, rid in enumerate(ds.ids):
+        forest, years = _labels_years(ds, i)
+        cube = zarr.open_group(str(cube_dir / f"{rid}.zarr"), mode="r")
+        days = cube["date"][:]
+        cube_years = sorted(int(y) for y in np.unique(years_of_days(days)))
+        if cube_years != years:
+            raise RuntimeError(f"{rid}: cube years {cube_years} differ from label years {years}")
+        x, valid = cube["x"][:], cube["valid"][:]
+        s = x.shape[-1]
+        yhat = np.zeros((len(years), s, s), dtype=bool)
+        for k, y in enumerate(years):
+            ser = year_series(x, valid, days, [y])[0]  # [23,14,S,S]
+            pairs = np.ascontiguousarray(ser.transpose(2, 3, 0, 1).reshape(s * s, N_STEPS, N_CH))
+            logits = []
+            for j in range(0, len(pairs), chunk):
+                logits.append(model(torch.from_numpy(pairs[j:j + chunk].astype(np.float32)).to(device)).cpu())
+            logits = torch.cat(logits)
+            if not torch.isfinite(logits).all():
+                raise RuntimeError(f"non-finite logits for {rid} year {y}")
+            yhat[k] = (logits > 0).numpy().reshape(s, s)
+        _write_pred(out_dir, rid, yhat, years)
+
+
+def _predict_threshold(run_dir: Path, ds: TokenDataset, out_dir: Path) -> None:
+    """B1: ``feat[:, canal] >= limiar`` em ``data/annual``, comparado em float64 como no ajuste."""
+    params = json.loads((run_dir / "params.json").read_text(encoding="utf-8"))
+    channel, threshold = int(params["channel"]), float(params["threshold"])
+    for i, rid in enumerate(ds.ids):
+        _, years = _labels_years(ds, i)
+        a = zarr.open_group(str(ds.annual_dir / f"{rid}.zarr"), mode="r")
+        ay = [int(y) for y in a["year"][:]]
+        missing = [y for y in years if y not in ay]
+        if missing:
+            raise RuntimeError(f"{rid}: annual store lacks years {missing}")
+        feat = a["feat"][:][[ay.index(y) for y in years]]  # [Y,14,S,S]
+        _write_pred(out_dir, rid, feat[:, channel].astype(np.float64) >= threshold, years)
+
+
+def _predict_ref(ds: TokenDataset, out_dir: Path) -> None:
+    """Ref: a predição é o próprio rótulo do MapBiomas (classe 3 = 1); -1 vira 0."""
+    for i, rid in enumerate(ds.ids):
+        forest, years = _labels_years(ds, i)
+        _write_pred(out_dir, rid, forest == 1, years)
+
+
+@torch.no_grad()
+def predict_split(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = None) -> Path:
+    """Prediz ``split`` conforme o ``kind`` da rodada e grava ``run_dir/pred_<split>/<id>.zarr``.
+
+    ``kind`` = ``model.kind`` do ``config.yaml`` (padrão ``token``: P, B3 e P-LTAE; ``pixel``: B2;
+    ``threshold``: B1; ``ref``: o rótulo do MapBiomas). Cada Zarr tem ``yhat bool[Y,S,S]``,
+    ``onset int16[S,S]`` (k=2), ``age int16[S,S]`` e ``year[Y]``.
+    O ``aoi`` sai de ``config.yaml``; se for passado, tem de coincidir com ele.
+    """
+    run_dir = Path(run_dir)
+    run_cfg = _run_config(run_dir)
+    aoi = _check_aoi(run_cfg, aoi)
+    kind = run_cfg["model"].get("kind", "token")
+    if kind not in KINDS:
+        raise ValueError(f"unknown model kind {kind!r}; expected one of {KINDS}")
+    ds = _dataset(data_cfg, split, aoi, annual=kind in ("token", "threshold"))
+    out_dir = run_dir / f"pred_{split}"
+    out_dir.mkdir(exist_ok=True)
+    if kind == "token":
+        _predict_token(run_dir, run_cfg, ds, out_dir)
+    elif kind == "pixel":
+        _predict_pixel(run_dir, run_cfg, data_cfg, ds, aoi, out_dir)
+    elif kind == "threshold":
+        _predict_threshold(run_dir, ds, out_dir)
+    else:
+        _predict_ref(ds, out_dir)
     return out_dir
 
 
@@ -215,28 +303,46 @@ def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int]) -> dict | 
 
 # ---------------------------------------------------------------------------- uma rodada inteira
 
+def _gold_of_pred_dir(data_cfg: dict, split: str, aoi: str, pred_dir: Path) -> dict | str:
+    """Métricas nos pontos de referência a partir de ``pred_dir`` já gravado (sem predizer)."""
+    gold_path = repo_path(data_cfg["paths"]["gold"])
+    if not gold_path.exists():
+        return "not_interpreted"
+    # só os recortes do split, os mesmos que predict_split gravou (ignora Zarrs soltos de outras rodadas)
+    ids = _dataset(data_cfg, split, aoi).ids
+    zs = {rid: zarr.open_group(str(pred_dir / f"{rid}.zarr"), mode="r") for rid in ids}
+    if not zs:
+        return "no_predictions"
+    years = [int(y) for y in next(iter(zs.values()))["year"][:]]
+    rec = pd.read_csv(repo_path(data_cfg["paths"]["splits"]))
+    rec = rec[rec["recorte_id"].isin(zs)]
+    pts = point_pixels(pd.read_csv(gold_path), Grid.from_config(data_cfg), rec)
+    return gold_metrics(pts, zs, years)
+
+
+def gold_from_preds(run_dir: Path, data_cfg: dict, split: str) -> dict | str:
+    """Mede nos pontos de referência a partir de ``run_dir/pred_<split>/`` e grava ``gold_<split>.json``.
+
+    Não prediz e nunca escreve em ``eval_*.json`` nem em ``pred_*/`` (proveniência das rodadas da F3).
+    """
+    run_dir = Path(run_dir)
+    aoi = _check_aoi(_run_config(run_dir), None)
+    pred_dir = run_dir / f"pred_{split}"
+    if not pred_dir.is_dir():
+        raise FileNotFoundError(f"no predictions to measure: {pred_dir}")
+    gold = _gold_of_pred_dir(data_cfg, split, aoi, pred_dir)
+    result = {"split": split, **git_info(), "gold": gold}
+    (run_dir / f"gold_{split}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return gold
+
+
 def evaluate_run(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = None) -> dict:
     """Prediz, mede e grava ``run_dir/eval_<split>.json`` (``split``, ``git_commit``, ``git_dirty``, ``pixel``, ``gold``)."""
     run_dir = Path(run_dir)
     aoi = _check_aoi(_run_config(run_dir), aoi)
     pred_dir = predict_split(run_dir, data_cfg, split, aoi)
     pixel = split_metrics(run_dir, data_cfg, split)
-
-    gold_path = repo_path(data_cfg["paths"]["gold"])
-    if not gold_path.exists():
-        gold = "not_interpreted"
-    else:
-        # só os recortes do split, os mesmos que predict_split gravou (ignora Zarrs soltos de outras rodadas)
-        ids = _dataset(data_cfg, split, aoi).ids
-        zs = {rid: zarr.open_group(str(pred_dir / f"{rid}.zarr"), mode="r") for rid in ids}
-        if not zs:
-            gold = "no_predictions"
-        else:
-            years = [int(y) for y in next(iter(zs.values()))["year"][:]]
-            rec = pd.read_csv(repo_path(data_cfg["paths"]["splits"]))
-            rec = rec[rec["recorte_id"].isin(zs)]
-            pts = point_pixels(pd.read_csv(gold_path), Grid.from_config(data_cfg), rec)
-            gold = gold_metrics(pts, zs, years)
+    gold = _gold_of_pred_dir(data_cfg, split, aoi, pred_dir)
     result = {"split": split, **git_info(), "pixel": pixel, "gold": gold}
     (run_dir / f"eval_{split}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
