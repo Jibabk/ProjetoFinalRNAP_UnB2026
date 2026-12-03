@@ -1,0 +1,10 @@
+# Modelo P: cabeça Mamba (PLANO §4.4) + decodificador a 10 m.
+name: p_mamba
+head: mamba
+d: 128
+d_state: 16
+n_heads: 8
+kernel: 5
+decoder:
+  hidden: 64
+  n_layers: 3

@@ -143,6 +143,21 @@ Para cada posição de token (14×14 por recorte):
    - 3–4 camadas convolucionais produzem um logit por pixel e ano.
 7. **Perda:** entropia cruzada binária com peso de classe (`pos_weight`), mascarada onde o rótulo é inválido.
 
+**Decisões de 2026-12-02 (F3):**
+- **Atributos anuais:** 14 canais (12 bandas em refletância, NDVI e NBR), medianados sobre as datas válidas do ano; ano sem data válida recebe 0; gravados em float16.
+- **P, data:** `Linear(2, d)` sobre (sen, cos) de 2π·`token_doy`/365, somada a `Embedding(9, d)` do ano, que vem de `date` (2017 → 0).
+- **P, passos válidos:** os passos válidos de cada token são compactados para o início da sequência, em ordem temporal, com zeros no fim; o pooling ignora o preenchimento.
+- **P, hiperparâmetros:** d = 128; kernel da convolução de entrada = `max(3, ceil(207/50))` = 5; `d_state` = 16; `expand_factor` = 1; `d_conv` = 4; `n_heads` = 8.
+- **P, termo D:** o `mixer.D` do `mambapy` é trocado por um buffer de zeros (não treinável), equivalente a `use_D=0`.
+- **P, pooling anual:** softmax mascarado nos passos válidos do ano, sobre o máximo das cabeças; o embedding é a soma ponderada dos estados ocultos; ano sem passo válido recebe um embedding aprendido de "ano vazio".
+- **B3:** média dos tokens válidos (768) de cada ano, `Linear(768, 128)` e o mesmo decodificador de P.
+- **Decodificador:** reamostragem bilinear (`align_corners=False`) de 14×14 para 224×224, concatenação com os 14 atributos e 3 × (`Conv3×3`(64) + `BatchNorm` + `ReLU`), seguidos de `Conv1×1` → 1 logit; o mesmo decodificador processa todos os anos.
+- **Perda e seleção:** BCE com `pos_weight` = nº de pixels 0 / nº de pixels 1 em `train`, ignorando os pixels −1; a época escolhida é a de maior acurácia balanceada por pixel em `val`; o `test` não participa de nenhuma escolha.
+- **R5:** depois da compactação, `kernel//2` passos de zero à direita antes da Conv1d (replicate), descartados depois; a borda direita não depende de T.
+- **R6:** NDVI e NBR são calculados por data e depois medianados sobre as datas válidas do ano.
+- **R7:** a Conv1d de entrada de P (kernel 5, não causal), aplicada à série compactada, deixa os 2 últimos passos válidos de um ano verem até 2 passos válidos do ano seguinte, de modo que o início do ano seguinte influencia o embedding do ano anterior. Aceito pelo aluno em 2026-12-03; o teste `test_mamba_head_cross_year_reach_is_bounded` limita o alcance a `kernel//2` passos.
+- **R9:** a predição roda em fp32; com autocast fp16 os logits saíam NaN em Extrema. Aceito pelo aluno em 2026-12-03.
+
 ### 4.3 Pós-processamento
 - **Ano de início:** a* = primeiro ano em que ŷ(a−1)=0 e ŷ=1 por **k=2** anos seguidos. Isso vale para os inícios de 2018 a 2024; k=3 entra como análise de sensibilidade.
 - **Idade:** 2025 − a*. As áreas regeneradas antes de 2017 aparecem como "floresta estável", sem idade.
@@ -162,6 +177,8 @@ Para cada posição de token (14×14 por recorte):
 - **Ano de início:** acurácia exata e com tolerância de ±1 ano.
 - **APP:** erro absoluto de F_j em relação à referência e concordância do alerta.
 - **Variabilidade:** P e B3 com 3 sementes, se houver tempo, relatando média ± desvio.
+
+Na F3, as métricas por pixel são calculadas contra o MapBiomas (`val` e `test`); as métricas nos pontos de referência rodam quando o CSV estiver interpretado.
 
 ### 4.6 Ablações, em ordem de prioridade
 - **A1 — data:** dia real (`PROVENANCE`) × data nominal da composição × sem codificação de data. *Na série de composições, é o que liga o projeto ao PYRREGULAR.*

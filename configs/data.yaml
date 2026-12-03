@@ -9,6 +9,9 @@ paths:
   cube_mini: data/cube_mini   # separado: o recorte do mini também está em Extrema, com outras datas
   tokens: data/tokens
   tokens_mini: data/tokens_mini   # separado pelo mesmo motivo de cube_mini
+  annual: data/annual
+  annual_mini: data/annual_mini   # separado pelo mesmo motivo de cube_mini
+  tables: outputs/tables          # tabelas de resultado (não versionado)
   labels: data/labels/mapbiomas_c11
   splits: data/splits/recortes.csv
   gold: data/gold/pontos_referencia.csv

@@ -1,0 +1,7 @@
+# Baseline B3: média anual dos tokens + decodificador de P (PLANO §4.4).
+name: b3
+head: mean
+d: 128
+decoder:
+  hidden: 64
+  n_layers: 3
