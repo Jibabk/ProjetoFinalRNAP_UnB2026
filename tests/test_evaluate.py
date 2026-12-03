@@ -220,6 +220,22 @@ def test_predict_split_writes_onset(tmp_path, stub_model):
     np.testing.assert_array_equal(onset, onset_year(yhat, years, k=2))
 
 
+class _NanStub(_Stub):
+    """Como o _Stub, mas com um logit NaN."""
+
+    def forward(self, batch):
+        out = super().forward(batch)
+        out[0, 0, 3, 3] = float("nan")
+        return out
+
+
+def test_predict_split_raises_on_non_finite_logits(tmp_path, monkeypatch):
+    monkeypatch.setattr(ev, "build_model", lambda cfg: _NanStub())
+    data_cfg, run, _ = _make_run(tmp_path)
+    with pytest.raises(RuntimeError, match="non-finite logits for r0"):
+        predict_split(run, data_cfg, "test", "extrema")
+
+
 def test_predict_split_mini_val_uses_train(tmp_path, stub_model):
     data_cfg, run, _ = _make_run(tmp_path, aoi="mini", splits={"r0": "train"})
     out = predict_split(run, data_cfg, "val", "mini")

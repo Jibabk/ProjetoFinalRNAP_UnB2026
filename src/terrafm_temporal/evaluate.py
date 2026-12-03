@@ -92,8 +92,9 @@ def predict_split(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = N
     nw = int(run_cfg.get("train", {}).get("num_workers", 0))
     for batch in DataLoader(ds, batch_size=1, shuffle=False, num_workers=nw):
         batch = {k: (v.to(device) if isinstance(v, torch.Tensor) else v) for k, v in batch.items()}
-        with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=device.type == "cuda"):
-            logits = model(batch)[0]
+        logits = model(batch)[0]  # fp32, como em evaluate_split: cabeça e decodificador rodam em float32
+        if not torch.isfinite(logits).all():
+            raise RuntimeError(f"non-finite logits for {batch['recorte_id'][0]}")
         yhat = (logits > 0).cpu().numpy()
         years = [int(y) for y in batch["years"][0].cpu()]
         onset = onset_year(yhat, years, k=ONSET_K)
