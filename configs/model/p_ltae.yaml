@@ -1,0 +1,10 @@
+# Ablação A2: cabeça L-TAE com a entrada e a data de P (PLANO §4.6, leitura (a)).
+name: p_ltae
+head: ltae
+d: 128
+n_head: 16
+d_k: 8
+dropout: 0.2
+decoder:
+  hidden: 64
+  n_layers: 3
