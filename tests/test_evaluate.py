@@ -292,6 +292,27 @@ def test_evaluate_run_gold_interpreted(tmp_path, stub_model):
     assert res["gold"]["onset_exact"]["value"] == 1.0
 
 
+def test_evaluate_run_ignores_stray_predictions(tmp_path, stub_model, monkeypatch):
+    data_cfg, run, _ = _make_run(tmp_path)
+    pd.DataFrame({"id": ["P1"], "lon": [-46.2], "lat": [-22.8], "estrato": ["ganho"],
+                  **{f"y{y}": [np.nan] for y in YEARS}, "fonte": [""], "obs": [""]}).to_csv(
+        data_cfg["paths"]["gold"], index=False)
+    stray = run / "pred_test" / "r_stale.zarr"  # sobra de outra rodada de predict
+    stray.parent.mkdir()
+    zarr.open_group(str(stray), mode="w").create_array("year", data=np.arange(2017, 2026, dtype=np.int16))
+    seen = {}
+
+    def spy(pts, zs, years):
+        seen["ids"] = sorted(zs)
+        seen["years"] = years
+        return "not_interpreted"
+
+    monkeypatch.setattr(ev, "gold_metrics", spy)
+    ev.evaluate_run(run, data_cfg, "test")
+    assert seen["ids"] == ["r0"]
+    assert seen["years"] == [2022, 2023, 2024, 2025]
+
+
 def _load_script():
     path = Path(__file__).resolve().parents[1] / "scripts" / "07_evaluate.py"
     spec = importlib.util.spec_from_file_location("evaluate_script", path)
@@ -331,9 +352,50 @@ def test_table_has_one_row_per_run(tmp_path, monkeypatch, capsys):
     assert out.count("EVAL run=") == 2 and "gold=not_interpreted" in out and out.strip().endswith("DONE")
     lines = (tmp_path / "tables" / "p_vs_b3.md").read_text(encoding="utf-8").strip().splitlines()
     assert lines[0].startswith("| modelo | rodada | bal_acc | f1_forest | n |")
-    assert len(lines) == 2 + 2  # cabeçalho, separador e uma linha por rodada
-    assert "p_mamba" in lines[2] and "0.9000" in lines[2] and "123" in lines[2]
-    assert "b3_mean" in lines[3]
+    assert lines[-1] == "valores = eval_<split>.json arredondados a 4 casas"
+    rows = [ln for ln in lines if ln.startswith("| ") and "---" not in ln][1:]
+    assert len(rows) == 2  # uma linha por rodada
+    assert "p_mamba" in rows[0] and "0.9000" in rows[0] and "123" in rows[0]
+    assert "b3_mean" in rows[1]
+
+
+def test_table_matches_eval_json(tmp_path, monkeypatch, capsys):
+    """Cada célula da tabela e da linha EVAL = round(valor do eval_<split>.json, 4); n exato."""
+    import json as _json
+
+    mod = _load_script()
+    runs = _fake_runs(tmp_path, ["p_mamba", "b3_mean"])
+    cfg = tmp_path / "data.yaml"
+    cfg.write_text(yaml.safe_dump({"paths": {"tables": str(tmp_path / "tables")}}), encoding="utf-8")
+    fake = {"p_mamba": (0.123456789, 0.99995001, 4321), "b3_mean": (0.80005, 2 / 3, 77)}
+
+    def fake_eval(run_dir, data_cfg, split, aoi=None):
+        name = yaml.safe_load((Path(run_dir) / "config.yaml").read_text())["model"]["name"]
+        b, f, n = fake[name]
+        res = {"pixel": {"all": {"bal_acc": b, "f1_forest": f, "n": n}, "by_year": {}}, "gold": "not_interpreted"}
+        (Path(run_dir) / f"eval_{split}.json").write_text(_json.dumps(res, indent=2), encoding="utf-8")
+        return res
+
+    monkeypatch.setattr(mod, "evaluate_run", fake_eval)
+    args = ["--config", str(cfg), "--split", "test", "--table", "t"]
+    for r in runs:
+        args += ["--run", str(r)]
+    assert mod.main(args) == 0
+    out = capsys.readouterr().out
+    text = (tmp_path / "tables" / "t.md").read_text(encoding="utf-8")
+    assert "arredondados a 4 casas" in text
+    table = {}
+    for ln in text.splitlines():
+        cells = [c.strip() for c in ln.strip("|").split("|")]
+        if ln.startswith("| ") and len(cells) == 5 and cells[0] != "modelo" and "---" not in cells[0]:
+            table[cells[1]] = cells
+    assert set(table) == {r.name for r in runs}
+    for r in runs:
+        m = _json.loads((r / "eval_test.json").read_text(encoding="utf-8"))["pixel"]["all"]
+        _, _, bal, f1, n = table[r.name]
+        assert bal == f"{round(m['bal_acc'], 4):.4f}" and f1 == f"{round(m['f1_forest'], 4):.4f}"
+        assert n == str(m["n"])
+        assert f"run={r} " in out and f"bal_acc={bal} f1_forest={f1} " in out
 
 
 def test_script_rejects_aoi_override_mismatch(tmp_path):

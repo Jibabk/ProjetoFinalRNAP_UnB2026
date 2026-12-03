@@ -225,7 +225,9 @@ def evaluate_run(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = No
     if not gold_path.exists():
         gold = "not_interpreted"
     else:
-        zs = {p.stem: zarr.open_group(str(p), mode="r") for p in sorted(pred_dir.glob("*.zarr"))}
+        # só os recortes do split, os mesmos que predict_split gravou (ignora Zarrs soltos de outras rodadas)
+        ids = _dataset(data_cfg, split, aoi).ids
+        zs = {rid: zarr.open_group(str(pred_dir / f"{rid}.zarr"), mode="r") for rid in ids}
         if not zs:
             gold = "no_predictions"
         else:
