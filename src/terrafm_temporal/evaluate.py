@@ -20,7 +20,7 @@ from terrafm_temporal.data.dataset import TokenDataset
 from terrafm_temporal.data.tiling import Grid
 from terrafm_temporal.models.model import build_model
 from terrafm_temporal.postprocess import onset_year, regeneration_age
-from terrafm_temporal.utils import repo_path
+from terrafm_temporal.utils import git_info, repo_path
 
 EVAL_SPLITS = ("val", "test")
 REF_YEAR = 2025  # idade = 2025 - início (PLANO §4.3)
@@ -216,7 +216,7 @@ def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int]) -> dict | 
 # ---------------------------------------------------------------------------- uma rodada inteira
 
 def evaluate_run(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = None) -> dict:
-    """Prediz, mede e grava ``run_dir/eval_<split>.json`` (``{"pixel": ..., "gold": ...}``)."""
+    """Prediz, mede e grava ``run_dir/eval_<split>.json`` (``split``, ``git_commit``, ``git_dirty``, ``pixel``, ``gold``)."""
     run_dir = Path(run_dir)
     aoi = _check_aoi(_run_config(run_dir), aoi)
     pred_dir = predict_split(run_dir, data_cfg, split, aoi)
@@ -237,6 +237,6 @@ def evaluate_run(run_dir: Path, data_cfg: dict, split: str, aoi: str | None = No
             rec = rec[rec["recorte_id"].isin(zs)]
             pts = point_pixels(pd.read_csv(gold_path), Grid.from_config(data_cfg), rec)
             gold = gold_metrics(pts, zs, years)
-    result = {"pixel": pixel, "gold": gold}
+    result = {"split": split, **git_info(), "pixel": pixel, "gold": gold}
     (run_dir / f"eval_{split}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result

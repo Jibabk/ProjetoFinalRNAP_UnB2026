@@ -166,6 +166,19 @@ def test_train_raises_on_nonfinite_loss(tmp_path, monkeypatch):
         train(MODEL_B3, cfg, {**TRAIN, "epochs": 2}, "extrema")
 
 
+def test_evaluate_split_raises_on_non_finite_logits(tmp_path):
+    class NanModel(torch.nn.Module):
+        def forward(self, batch):
+            out = torch.zeros_like(batch["forest"], dtype=torch.float32)
+            out[0, 0, 0] = float("nan")
+            return out
+
+    cfg = _make(tmp_path, {"r0": "train"})
+    ds = TokenDataset(cfg, "train", annual=True)
+    with pytest.raises(RuntimeError, match="non-finite logits in validation"):
+        evaluate_split(NanModel(), DataLoader(ds, batch_size=1), torch.device("cpu"))
+
+
 def test_evaluate_split_returns_metrics(tmp_path):
     from terrafm_temporal.models.model import build_model
 

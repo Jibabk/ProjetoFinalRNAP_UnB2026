@@ -69,9 +69,10 @@ def test_runs_have_required_files():
             assert (d / name).exists(), f"{d.name}/{name}"
 
 
-def test_table_matches_eval_files():
+@pytest.mark.parametrize("split,table_name", [("test", "f3_p_vs_b3"), ("val", "f3_p_vs_b3_val")])
+def test_table_matches_eval_files(split, table_name):
     rows = {}
-    table = repo_path(dcfg["paths"]["tables"]) / "f3_p_vs_b3.md"
+    table = repo_path(dcfg["paths"]["tables"]) / f"{table_name}.md"
     for line in table.read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 5 and cells[0] in ("p_mamba", "b3"):
@@ -79,7 +80,7 @@ def test_table_matches_eval_files():
     assert set(rows) == {"p_mamba", "b3"}
     for suffix in ("p_mamba", "b3"):
         d = _latest_full_run(suffix)
-        pix = json.loads((d / "eval_test.json").read_text(encoding="utf-8"))["pixel"]["all"]
+        pix = json.loads((d / f"eval_{split}.json").read_text(encoding="utf-8"))["pixel"]["all"]
         _, run, bal, f1, n = rows[suffix]
         assert run == d.name
         assert bal == f"{pix['bal_acc']:.4f}"

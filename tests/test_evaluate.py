@@ -289,6 +289,8 @@ def test_evaluate_run_gold_not_interpreted(tmp_path, stub_model):
     assert res["gold"] == "not_interpreted"
     saved = json.loads((run / "eval_test.json").read_text(encoding="utf-8"))
     assert saved["gold"] == "not_interpreted" and saved["pixel"]["all"]["n"] == 4 * S * S
+    assert saved["split"] == "test"
+    assert len(saved["git_commit"]) == 40 and isinstance(saved["git_dirty"], bool)
 
 
 def test_evaluate_run_gold_interpreted(tmp_path, stub_model):

@@ -51,6 +51,8 @@ def evaluate_split(model, loader, device, pos_weight: float = 1.0) -> dict:
     for batch in loader:
         batch = _to_device(batch, device)
         logits = model(batch)
+        if not torch.isfinite(logits).all():
+            raise RuntimeError(f"non-finite logits in validation ({batch['recorte_id'][0]})")
         target = batch["forest"]
         losses.append(float(masked_bce(logits, target, pos_weight)))
         preds.append((logits > 0).to(torch.int8).cpu())
