@@ -531,3 +531,20 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - uma semente apenas (2026); sementes extras, A1 e A3 ficam para a F5;
   - na Ref, o rótulo −1 vira 0 (contagem em `outputs/runs/20261203-1307_ref_mapbiomas/metrics.json`);
   - hiperparâmetros são escolhas do plano, não varridas.
+
+### [2026-12-03] Sessão principal: R9, ferramentas da referência (C3), plano e condução da F4
+- Etapa: dados | modelo | experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal; despachou o agente orchestrator e um agente web-fetch)
+- Pedido do aluno: registrar o aceite do R9; explicar fp16 × fp32 e por que B3 ficou acima de P; preparar o marco C3 (o aluno interpreta os pontos); preencher B001–B010 "como referência" (recusado, ver abaixo; trocado por exemplo e fichas); planejar e executar a F4 com o orchestrator.
+- O que a IA fez:
+  - commit `eb18ff3` (aceite do R9 no PLANO §4.2) e atualização da descrição do PR #3; o merge do PR #3 foi feito pelo aluno;
+  - branch `c3-referencia` (sem push): `scripts/03c_reference_blind.py` (KML, conferência e junção da cópia cega; commit `f1d94e8`) e `scripts/03d_reference_chips.py` (fichas RGB anuais; commit `d82f6d6`), com testes; gerou `data/gold/pontos_referencia_cego.kml` e as fichas de B001–B010 em `outputs/gold_fichas/`; criou `docs/exemplo_pontos_referencia_cego.csv` com linhas fictícias;
+  - não preencheu B001–B010: rótulos da IA (sem acesso ao histórico do Google Earth) ou copiados do MapBiomas/modelo contaminariam a referência;
+  - consultou, por um agente web-fetch, o código do L-TAE (MIT), do PANGAEA, do BreizhCrops e do temporalCNN (GPL-3.0) e escreveu `docs/superpowers/plans/2026-12-03-f4-baselines.md` (commit `fa7f5e9`, branch `f4-baselines`); o aluno escolheu a leitura (a) da A2 e tirou a `c3-referencia` dos pré-requisitos;
+  - rodou em segundo plano `scripts/05c_pixel_samples.py --aoi extrema` (`DONE split=train n_pixels=94208`, `DONE split=val n_pixels=15360`) e, em cadeia a partir de `b3de8aa`, as rodadas completas de P-LTAE, B2, B1 e Ref (`outputs/logs/f4_train_{p_ltae,b2,b1,ref}.log`, todas com `DONE`).
+- Resultado: F4 executada até a Task 7, Passo 9 (commit `f07d27f`); faltam a revisão da T7, o results-auditor, a revisão final da branch e a proposta de PR (passo de retomada no ledger `.superpowers/sdd/2026-12-03-f4-baselines/progress.md`).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - a suíte completa da `c3-referencia` falhou em 4 testes de rede por HTTP 500 do BDC (sem rede: 323 passed); a branch ainda não tem PR;
+  - as colunas de referência da tabela da F4 estão "—" até o CSV cego ser interpretado e juntado (`--step merge`), seguido de `07_evaluate.py --gold`;
+  - as estimativas de tempo dadas ao aluno durante os treinos foram aproximações a partir dos tempos por época dos logs, não resultados.
