@@ -1,0 +1,9 @@
+# Baseline B2: TempCNN por pixel (Pelletier et al., 2019), 3 x Conv1d(64, k=5) + FC 256 (PLANO §4.4).
+name: b2
+kind: pixel
+hidden: 64
+kernel: 5
+fc: 256
+dropout: 0.5
+batch_pairs: 512      # pares (pixel, ano) por lote no treino
+predict_chunk: 65536  # pares por bloco na predição
