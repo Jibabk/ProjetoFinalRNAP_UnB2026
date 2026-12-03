@@ -548,3 +548,20 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - a suíte completa da `c3-referencia` falhou em 4 testes de rede por HTTP 500 do BDC (sem rede: 323 passed); a branch ainda não tem PR;
   - as colunas de referência da tabela da F4 estão "—" até o CSV cego ser interpretado e juntado (`--step merge`), seguido de `07_evaluate.py --gold`;
   - as estimativas de tempo dadas ao aluno durante os treinos foram aproximações a partir dos tempos por época dos logs, não resultados.
+
+### [2026-12-03] F4: reavaliação de árvore limpa e fechamento da branch
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal)
+- Pedido do aluno: retomar a F4 depois da pausa; escolheu reavaliar as rodadas da F4 a partir de uma árvore limpa e autorizou o push da `f4-baselines` e o PR (sem merge).
+- O que a IA fez:
+  - retomou o orchestrator, que concluiu a revisão da Task 7, a auditoria (results-auditor) e a revisão final da branch (opus);
+  - o orchestrator apontou que as avaliações da F4 da entrada anterior (`f07d27f`) gravaram `git_dirty: true`, porque `tests/test_f4_real.py` e docs estavam sem commit durante a avaliação (nenhum arquivo de `src/`, `scripts/` ou `configs/` mudou entre `b3de8aa` e `f07d27f`). A frase "todos a partir de `b3de8aa` com `git_dirty: false`" daquela entrada vale para os treinos, não para as avaliações;
+  - preservou os logs e as tabelas anteriores como `outputs/logs/f4_eval_{test,val}_dirty.log` e `outputs/tables/f4_{test,val}_dirty.md`;
+  - reavaliou, a partir de `46623ea` com a árvore limpa, P-LTAE, B2, B1 e Ref em `test` e `val` (`--run`); P e B3 da F3 entraram com `--from-eval` (logs `outputs/logs/f4_eval_{test,val}.log`, ambos com `DONE`).
+- Resultado:
+  - os 8 `eval_*.json` das rodadas da F4 gravam `git_commit` `46623ea` e `git_dirty: false`; os de P e B3 continuam em `704f934`;
+  - `outputs/tables/f4_test.md` e `f4_val.md` ficaram idênticas às anteriores (`diff` sem diferença).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - as colunas de referência continuam "—" até o CSV cego ser interpretado e juntado; depois, `07_evaluate.py --gold` com `--from-eval` em todas as rodadas;
+  - o `eval_*.json` da Ref grava bal_acc = f1 = 1,0 por construção (rótulo contra ele mesmo); a tabela mostra "—", e esses valores não devem ser citados.
