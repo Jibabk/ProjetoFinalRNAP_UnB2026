@@ -160,3 +160,70 @@ def test_heads_backward_runs():
         out.sum().backward()
         grads = [p.grad for p in head.parameters() if p.requires_grad]
         assert all(g is not None and torch.isfinite(g).all() for g in grads)
+
+
+def _two_year_inputs(seed: int = 3):
+    """Dois anos com 5 datas cada; o token 1 tem passos inválidos (cada ano segue com >= 4 válidos)."""
+    t, n = 10, 2
+    g = torch.Generator().manual_seed(seed)
+    tokens = torch.randn(1, t, n, D_IN, generator=g)
+    valid = torch.ones(1, t, n, dtype=torch.bool)
+    valid[0, 2, 1] = False  # 2017
+    valid[0, 7, 1] = False  # 2018
+    doy = torch.tensor([10, 60, 120, 200, 300, 15, 70, 130, 210, 310], dtype=torch.int16)
+    doy = doy.view(1, t, 1).expand(1, t, n).clone()
+    doy[~valid] = -1
+    year_idx = torch.tensor([[0] * 5 + [1] * 5], dtype=torch.int64)
+    return tokens, valid, doy, year_idx
+
+
+def test_mamba_head_cross_year_reach_is_bounded():
+    """Alcance entre anos da convolução de entrada (R7).
+
+    A convolução (kernel 5, "same", não causal) é aplicada depois da compactação; por isso os
+    primeiros `kernel // 2` passos válidos do ano seguinte podem alcançar o ano anterior. Este
+    teste limita esse alcance: alterar os passos válidos de 2018 além dos primeiros
+    `kernel // 2` não muda o embedding de 2017; alterar o primeiro passo válido de 2018 muda
+    (documenta o comportamento aceito).
+    """
+    head = _mamba_head()
+    tokens, valid, doy, year_idx = _two_year_inputs()
+    ref = head(tokens, valid, doy, year_idx, n_years=2)
+    half = head.kernel // 2
+
+    in_2018 = (year_idx[0] == 1)[None, :, None] & valid  # [1,T,N]
+    rank = in_2018.long().cumsum(dim=1)  # posição entre os válidos de 2018, por token
+    beyond = in_2018 & (rank > half)
+    first = in_2018 & (rank == 1)
+    assert beyond.sum(dim=1).min() >= 2 and in_2018.sum(dim=1).min() >= 4
+
+    tok_far = tokens.clone()
+    tok_far[beyond] = torch.randn(int(beyond.sum()), D_IN) * 10
+    out_far = head(tok_far, valid, doy, year_idx, n_years=2)
+    assert torch.allclose(out_far[:, 0], ref[:, 0], atol=1e-6)
+    assert not torch.allclose(out_far[:, 1], ref[:, 1], atol=1e-3)
+
+    tok_near = tokens.clone()
+    tok_near[first] += 10.0
+    out_near = head(tok_near, valid, doy, year_idx, n_years=2)
+    assert not torch.allclose(out_near[:, 0], ref[:, 0], atol=1e-6)
+
+
+def test_heads_batch_independent():
+    """A saída do item 0 não depende do item 1 (cobre a ordem do reshape (b, n))."""
+    t0, v0, d0, y0 = _inputs(seed=0)
+    t1, v1, d1, y1 = _inputs(seed=7)
+    v1 = v1.clone()
+    v1[0, 2, 0] = False
+    d1 = d1.clone()
+    d1[~v1] = -1
+    tokens = torch.cat([t0, t1])
+    valid = torch.cat([v0, v1])
+    doy = torch.cat([d0, d1])
+    year_idx = torch.cat([y0, y1])
+    for head in (_mamba_head(), MeanTemporalHead(d_in=D_IN, d=D, max_years=9).eval()):
+        both = head(tokens, valid, doy, year_idx, n_years=N_YEARS)
+        alone = head(t0, v0, d0, y0, n_years=N_YEARS)
+        assert both.shape == (2, N_YEARS, N, D)
+        assert torch.allclose(both[0:1], alone, atol=1e-6)
+        assert not torch.allclose(both[1:2], alone, atol=1e-3)
