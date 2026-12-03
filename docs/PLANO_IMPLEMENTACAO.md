@@ -156,7 +156,7 @@ Para cada posição de token (14×14 por recorte):
 - **R5:** depois da compactação, `kernel//2` passos de zero à direita antes da Conv1d (replicate), descartados depois; a borda direita não depende de T.
 - **R6:** NDVI e NBR são calculados por data e depois medianados sobre as datas válidas do ano.
 - **R7:** a Conv1d de entrada de P (kernel 5, não causal), aplicada à série compactada, deixa os 2 últimos passos válidos de um ano verem até 2 passos válidos do ano seguinte, de modo que o início do ano seguinte influencia o embedding do ano anterior. Aceito pelo aluno em 2026-12-03; o teste `test_mamba_head_cross_year_reach_is_bounded` limita o alcance a `kernel//2` passos.
-- **R9:** a predição roda em fp32; com autocast fp16 os logits saíam NaN em Extrema.
+- **R9:** a predição roda em fp32; com autocast fp16 os logits saíam NaN em Extrema. Aceito pelo aluno em 2026-12-03.
 
 ### 4.3 Pós-processamento
 - **Ano de início:** a* = primeiro ano em que ŷ(a−1)=0 e ŷ=1 por **k=2** anos seguidos. Isso vale para os inícios de 2018 a 2024; k=3 entra como análise de sensibilidade.
