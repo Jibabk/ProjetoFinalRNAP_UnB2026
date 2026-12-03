@@ -1,0 +1,9 @@
+# Hiperparâmetros de treino de P e B3 (F3). Uma semente na F3; as 3 sementes do PLANO §4.5 ficam para a F5.
+seed: 2026
+epochs: 40
+patience: 8
+batch_size: 1
+lr: 0.001
+weight_decay: 0.0001
+num_workers: 0
+device: cuda   # cai para cpu se não houver CUDA

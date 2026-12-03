@@ -56,23 +56,34 @@ class TokenDataset(Dataset):
     def __len__(self) -> int:
         return len(self.ids)
 
-    def __getitem__(self, i: int) -> dict:
-        rid = self.ids[i]
-        s = zarr.open_group(str(self.tokens_dir / f"{rid}.zarr"), mode="r")
+    def _forest_years(self, rid: str, date: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Lógica única de rótulo: (forest int8[Y,S,S], years int16[Y], day_year) para as datas do recorte."""
         lab = zarr.open_group(str(self.labels_dir / f"{rid}.zarr"), mode="r")
-        date = s["date"][:]
         day_year = years_of_days(date)
         lab_years = lab["year"][:]
         keep = np.flatnonzero(np.isin(lab_years, np.unique(day_year)))  # no mini: só os anos com data
+        return forest_target(lab["mb_class"][keep]), lab_years[keep], day_year
+
+    def forest_of(self, i: int) -> torch.Tensor:
+        """Só o alvo de floresta do item ``i`` (sem carregar tokens), nos mesmos anos de ``__getitem__``."""
+        rid = self.ids[i]
+        date = zarr.open_group(str(self.tokens_dir / f"{rid}.zarr"), mode="r")["date"][:]
+        return torch.from_numpy(self._forest_years(rid, date)[0])
+
+    def __getitem__(self, i: int) -> dict:
+        rid = self.ids[i]
+        s = zarr.open_group(str(self.tokens_dir / f"{rid}.zarr"), mode="r")
+        date = s["date"][:]
+        forest, years, day_year = self._forest_years(rid, date)
         item = {
             "recorte_id": rid,
             "tokens": torch.from_numpy(s["tokens"][:]),
             "token_valid": torch.from_numpy(s["token_valid"][:]),
             "token_doy": torch.from_numpy(s["token_doy"][:]),
             "date": torch.from_numpy(date),
-            "forest": torch.from_numpy(forest_target(lab["mb_class"][keep])),
-            "years": torch.from_numpy(lab_years[keep]),
-            "year_idx": torch.from_numpy((day_year - lab_years[keep].min()).astype(np.int64)),
+            "forest": torch.from_numpy(forest),
+            "years": torch.from_numpy(years),
+            "year_idx": torch.from_numpy((day_year - years.min()).astype(np.int64)),
         }
         if self.annual_dir is not None:
             a = zarr.open_group(str(self.annual_dir / f"{rid}.zarr"), mode="r")
