@@ -44,6 +44,14 @@ def test_annual_ndvi_nbr():
     assert np.allclose(f[0, 13], 1 / 3, atol=1e-3)  # NBR = (B08 - B12) / (B08 + B12)
 
 
+def test_annual_index_is_median_of_per_date_values():
+    days = np.array([_day(2020, 1), _day(2020, 5), _day(2020, 9)], np.int32)
+    x = _x({7: [9000, 1000, 2000], 3: [1000, 0, 1000]}, 3)  # NDVI por data: 0.8, 1.0, 0.333 -> mediana 0.8
+    f = annual_features(x, np.ones((3, S, S), bool), days, [2020])
+    ndvi_of_median_bands = (0.2 - 0.1) / (0.2 + 0.1)  # 0.333, difere da mediana dos índices
+    assert np.allclose(f[0, 12], 0.8, atol=1e-3) and not np.allclose(f[0, 12], ndvi_of_median_bands, atol=1e-2)
+
+
 def test_annual_no_valid_pixel_is_zero():
     x = _x({0: [1000, 1000]}, 2)
     valid = np.ones((2, S, S), bool)
@@ -69,6 +77,20 @@ def test_annual_store_done_last(tmp_path):
     with pytest.raises(ValueError):
         write_annual_year(store, 0, np.zeros((N_FEAT, S + 1, S + 1), np.float16))
     assert not store["done"][:].any()
+
+    class _FailingFeat:  # simula falha no meio da gravação de feat
+        shape = store["feat"].shape
+
+        def __setitem__(self, key, value):
+            raise OSError("disk full")
+
+    class _FakeStore:
+        def __getitem__(self, name):
+            return _FailingFeat() if name == "feat" else store[name]
+
+    with pytest.raises(OSError):
+        write_annual_year(_FakeStore(), 0, np.ones((N_FEAT, S, S), np.float16))
+    assert not store["done"][:].any()  # done[y] continua False
     write_annual_year(store, 1, np.ones((N_FEAT, S, S), np.float16))
     assert store["done"][:].tolist() == [False, True]
     again = create_annual_store(tmp_path / "a.zarr", [2019, 2020], S)  # reabre sem apagar

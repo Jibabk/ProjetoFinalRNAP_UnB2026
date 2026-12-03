@@ -1,7 +1,7 @@
 """Atributos anuais a 10 m para o decodificador (PLANO §4.5).
 
 Por ano, a mediana das datas válidas de cada pixel: 12 bandas em refletância (DN × 1e-4) mais NDVI e NBR
-calculados sobre as medianas. Pixel sem nenhuma data válida no ano fica com os 14 atributos em 0.
+calculados por data e depois medianados da mesma forma. Pixel sem nenhuma data válida no ano fica com os 14 atributos em 0.
 Layout do Zarr: ``feat[Y,14,S,S]`` float16 (chunk de um ano), ``year[Y]`` int16 e ``done[Y]`` bool.
 """
 from __future__ import annotations
@@ -44,14 +44,16 @@ def annual_features(x: np.ndarray, valid: np.ndarray, days: np.ndarray, years: l
         sel = np.flatnonzero(day_year == y)
         if sel.size == 0:
             continue
-        v = np.where(valid[sel][:, None], x[sel].astype(np.float32) * SCALE, np.nan)
+        ok = valid[sel][:, None]
+        refl = x[sel].astype(np.float32) * SCALE  # [T',12,S,S]
+        # Índices por data (NaN onde inválido); a mediana vem depois (decisão R6)
+        idx = np.stack([_normalized_diff(refl[:, _B08], refl[:, _B04]),
+                        _normalized_diff(refl[:, _B08], refl[:, _B12])], axis=1)  # [T',2,S,S]
+        v = np.where(ok, np.concatenate([refl, idx], axis=1), np.nan)  # [T',14,S,S]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # "All-NaN slice" é o caso esperado de pixel sem dado
-            med = np.nanmedian(v, axis=0)  # [12,S,S]
-        med = np.nan_to_num(med, nan=0.0)
-        feat = np.concatenate([med, _normalized_diff(med[_B08], med[_B04])[None],
-                               _normalized_diff(med[_B08], med[_B12])[None]])
-        out[k] = feat.astype(np.float16)
+            feat = np.nanmedian(v, axis=0)  # [14,S,S]
+        out[k] = np.nan_to_num(feat, nan=0.0).astype(np.float16)
     return out
 
 
