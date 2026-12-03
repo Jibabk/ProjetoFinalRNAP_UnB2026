@@ -27,6 +27,16 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 
+def add_date_encoding(
+    x: Tensor, doy: Tensor, year_idx: Tensor, doy_proj: nn.Linear, year_emb: nn.Embedding
+) -> Tensor:
+    """Soma a codificação do dia real a `x` [B,T,N,d]: `doy_proj` sobre (sen, cos) de
+    2*pi*doy/365 mais o embedding do ano (`year_idx` [B,T]). Compartilhada por P e P-LTAE."""
+    ang = 2 * math.pi * doy.to(x.dtype) / 365.0
+    x = x + doy_proj(torch.stack([torch.sin(ang), torch.cos(ang)], dim=-1))
+    return x + year_emb(year_idx)[:, :, None, :]
+
+
 class MambaTemporalHead(nn.Module):
     """Mamba de camada única por token, com saída de um embedding por ano."""
 
@@ -69,9 +79,7 @@ class MambaTemporalHead(nn.Module):
         b, t, n, _ = tokens.shape
         dtype = self.proj.weight.dtype
         x = self.proj(tokens.to(dtype))  # [B,T,N,d]
-        ang = 2 * math.pi * doy.to(dtype) / 365.0
-        x = x + self.doy_proj(torch.stack([torch.sin(ang), torch.cos(ang)], dim=-1))
-        x = x + self.year_emb(year_idx)[:, :, None, :]
+        x = add_date_encoding(x, doy, year_idx, self.doy_proj, self.year_emb)
         x = x.permute(0, 2, 1, 3).reshape(b * n, t, self.d)
         v = valid.permute(0, 2, 1).reshape(b * n, t)
         yr = year_idx[:, None, :].expand(b, n, t).reshape(b * n, t)

@@ -1,0 +1,5 @@
+# B1: limiar clássico sobre NDVI ou NBR anual (PLANO §4.4); sem rede.
+name: b1
+kind: threshold
+indices: [ndvi, nbr]
+grid: {start: -1.0, stop: 1.0, step: 0.005}

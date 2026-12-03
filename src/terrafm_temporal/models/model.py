@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from terrafm_temporal.data.annual import N_FEAT
 from terrafm_temporal.models.baselines import MeanTemporalHead
 from terrafm_temporal.models.decoder import Decoder
+from terrafm_temporal.models.ltae import LTAETemporalHead
 from terrafm_temporal.models.temporal_mamba import MambaTemporalHead
 
 
@@ -36,7 +37,7 @@ class TemporalForestModel(nn.Module):
 
 
 def build_model(model_cfg: dict) -> TemporalForestModel:
-    """Monta o modelo a partir de `configs/model/*.yaml` (head em {mamba, mean})."""
+    """Monta o modelo a partir de `configs/model/*.yaml` (head em {mamba, mean, ltae})."""
     d = model_cfg["d"]
     kind = model_cfg["head"]
     if kind == "mamba":
@@ -48,6 +49,13 @@ def build_model(model_cfg: dict) -> TemporalForestModel:
         )
     elif kind == "mean":
         head = MeanTemporalHead(d=d)
+    elif kind == "ltae":
+        head = LTAETemporalHead(
+            d=d,
+            n_head=model_cfg["n_head"],
+            d_k=model_cfg["d_k"],
+            dropout=model_cfg["dropout"],
+        )
     else:
         raise ValueError(f"head desconhecida: {kind!r}")
     dec = model_cfg["decoder"]

@@ -514,3 +514,54 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Limitações/erros:
   - o R9 (predição em fp32 depois dos logits NaN com autocast fp16) foi decidido pelo orchestrator como correção de bug e está no PLANO §4.2; falta o aceite explícito do aluno;
   - o tempo e a memória de Extrema na GTX 1650 não foram medidos antes do treino; a máquina foi escolhida pelo aluno sem esse número.
+
+### [2026-12-03] F4: baselines B1, B2, Ref e ablação A2 (P-LTAE) executadas pelo orchestrator
+- Etapa: modelo / experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (orchestrator), com implementadores model-engineer/sonnet e revisores general-purpose/sonnet
+- Pedido do aluno: executar o plano da F4 na branch `f4-baselines`: baselines B1 (limiar de NDVI/NBR), B2 (TempCNN por pixel) e Ref (MapBiomas), mais a A2 (P-LTAE, leitura (a) de P4), e comparar tudo com P e B3 da F3 numa tabela única.
+- O que a IA fez:
+  - implementou a cabeça L-TAE com softmax mascarado, a TempCNN, as amostras por pixel de B2, o ajuste de limiar de B1 e a rodada Ref, com testes e commits na branch `f4-baselines`;
+  - rodou treinos de fumaça no mini-AOI; os treinos completos de P-LTAE e B2, B1 e Ref rodaram em `outputs/runs/20261203-1159_p_ltae`, `20261203-1249_b2`, `20261203-1307_b1` e `20261203-1307_ref_mapbiomas`, todos a partir de `b3de8aa` com `git_dirty: false`;
+  - avaliou `val` e `test` com `scripts/07_evaluate.py`, usando `--from-eval` para P e B3, e gerou `outputs/tables/f4_test.md` e `outputs/tables/f4_val.md` (logs em `outputs/logs/f4_eval_test.log` e `f4_eval_val.log`);
+  - acrescentou os testes `test_f4_runs_have_required_files` e `test_f4_table_matches_eval_files`, e as decisões da F4 ao §4.4 e §4.6 do PLANO.
+- Resultado: as tabelas e as métricas estão nos arquivos acima; a suíte completa registrou `359 passed, 1 warning in 304.56s (0:05:04)` em `outputs/logs/f4_pytest_final.log`. Os `eval_*.json` de P e B3 da F3 não mudaram (mtimes iguais antes e depois da avaliação).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - os pontos de referência ainda não estão interpretados (`y2017..y2025` vazios em `data/gold/pontos_referencia.csv`), então as colunas `ref_*` da tabela saem "—" e a reavaliação com `--gold` fica pendente;
+  - uma semente apenas (2026); sementes extras, A1 e A3 ficam para a F5;
+  - na Ref, o rótulo −1 vira 0 (contagem em `outputs/runs/20261203-1307_ref_mapbiomas/metrics.json`);
+  - hiperparâmetros são escolhas do plano, não varridas.
+
+### [2026-12-03] Sessão principal: R9, ferramentas da referência (C3), plano e condução da F4
+- Etapa: dados | modelo | experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal; despachou o agente orchestrator e um agente web-fetch)
+- Pedido do aluno: registrar o aceite do R9; explicar fp16 × fp32 e por que B3 ficou acima de P; preparar o marco C3 (o aluno interpreta os pontos); preencher B001–B010 "como referência" (recusado, ver abaixo; trocado por exemplo e fichas); planejar e executar a F4 com o orchestrator.
+- O que a IA fez:
+  - commit `eb18ff3` (aceite do R9 no PLANO §4.2) e atualização da descrição do PR #3; o merge do PR #3 foi feito pelo aluno;
+  - branch `c3-referencia` (sem push): `scripts/03c_reference_blind.py` (KML, conferência e junção da cópia cega; commit `f1d94e8`) e `scripts/03d_reference_chips.py` (fichas RGB anuais; commit `d82f6d6`), com testes; gerou `data/gold/pontos_referencia_cego.kml` e as fichas de B001–B010 em `outputs/gold_fichas/`; criou `docs/exemplo_pontos_referencia_cego.csv` com linhas fictícias;
+  - não preencheu B001–B010: rótulos da IA (sem acesso ao histórico do Google Earth) ou copiados do MapBiomas/modelo contaminariam a referência;
+  - consultou, por um agente web-fetch, o código do L-TAE (MIT), do PANGAEA, do BreizhCrops e do temporalCNN (GPL-3.0) e escreveu `docs/superpowers/plans/2026-12-03-f4-baselines.md` (commit `fa7f5e9`, branch `f4-baselines`); o aluno escolheu a leitura (a) da A2 e tirou a `c3-referencia` dos pré-requisitos;
+  - rodou em segundo plano `scripts/05c_pixel_samples.py --aoi extrema` (`DONE split=train n_pixels=94208`, `DONE split=val n_pixels=15360`) e, em cadeia a partir de `b3de8aa`, as rodadas completas de P-LTAE, B2, B1 e Ref (`outputs/logs/f4_train_{p_ltae,b2,b1,ref}.log`, todas com `DONE`).
+- Resultado: F4 executada até a Task 7, Passo 9 (commit `f07d27f`); faltam a revisão da T7, o results-auditor, a revisão final da branch e a proposta de PR (passo de retomada no ledger `.superpowers/sdd/2026-12-03-f4-baselines/progress.md`).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - a suíte completa da `c3-referencia` falhou em 4 testes de rede por HTTP 500 do BDC (sem rede: 323 passed); a branch ainda não tem PR;
+  - as colunas de referência da tabela da F4 estão "—" até o CSV cego ser interpretado e juntado (`--step merge`), seguido de `07_evaluate.py --gold`;
+  - as estimativas de tempo dadas ao aluno durante os treinos foram aproximações a partir dos tempos por época dos logs, não resultados.
+
+### [2026-12-03] F4: reavaliação de árvore limpa e fechamento da branch
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal)
+- Pedido do aluno: retomar a F4 depois da pausa; escolheu reavaliar as rodadas da F4 a partir de uma árvore limpa e autorizou o push da `f4-baselines` e o PR (sem merge).
+- O que a IA fez:
+  - retomou o orchestrator, que concluiu a revisão da Task 7, a auditoria (results-auditor) e a revisão final da branch (opus);
+  - o orchestrator apontou que as avaliações da F4 da entrada anterior (`f07d27f`) gravaram `git_dirty: true`, porque `tests/test_f4_real.py` e docs estavam sem commit durante a avaliação (nenhum arquivo de `src/`, `scripts/` ou `configs/` mudou entre `b3de8aa` e `f07d27f`). A frase "todos a partir de `b3de8aa` com `git_dirty: false`" daquela entrada vale para os treinos, não para as avaliações;
+  - preservou os logs e as tabelas anteriores como `outputs/logs/f4_eval_{test,val}_dirty.log` e `outputs/tables/f4_{test,val}_dirty.md`;
+  - reavaliou, a partir de `46623ea` com a árvore limpa, P-LTAE, B2, B1 e Ref em `test` e `val` (`--run`); P e B3 da F3 entraram com `--from-eval` (logs `outputs/logs/f4_eval_{test,val}.log`, ambos com `DONE`).
+- Resultado:
+  - os 8 `eval_*.json` das rodadas da F4 gravam `git_commit` `46623ea` e `git_dirty: false`; os de P e B3 continuam em `704f934`;
+  - `outputs/tables/f4_test.md` e `f4_val.md` ficaram idênticas às anteriores (`diff` sem diferença).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - as colunas de referência continuam "—" até o CSV cego ser interpretado e juntado; depois, `07_evaluate.py --gold` com `--from-eval` em todas as rodadas;
+  - o `eval_*.json` da Ref grava bal_acc = f1 = 1,0 por construção (rótulo contra ele mesmo); a tabela mostra "—", e esses valores não devem ser citados.

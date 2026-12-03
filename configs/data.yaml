@@ -11,6 +11,8 @@ paths:
   tokens_mini: data/tokens_mini   # separado pelo mesmo motivo de cube_mini
   annual: data/annual
   annual_mini: data/annual_mini   # separado pelo mesmo motivo de cube_mini
+  pixel_samples: data/pixel_samples          # amostras por pixel de B2 (F4)
+  pixel_samples_mini: data/pixel_samples_mini
   tables: outputs/tables          # tabelas de resultado (não versionado)
   labels: data/labels/mapbiomas_c11
   splits: data/splits/recortes.csv

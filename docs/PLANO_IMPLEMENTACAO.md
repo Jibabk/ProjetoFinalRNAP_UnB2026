@@ -171,6 +171,13 @@ Para cada posição de token (14×14 por recorte):
 | **B1** | Clássico: mediana anual de NBR/NDVI por pixel, limiar ajustado no treino e mesma regra de início; opcionalmente, segmentação com `ruptures` | Método clássico de segmentação temporal |
 | **Ref** | MapBiomas comparado com os rótulos de referência | Qualidade do rótulo fraco |
 
+**Decisões de 2026-12-03 (F4):**
+- **B1:** NDVI e NBR anuais de `data/annual` (canais 12 e 13); o limiar t maximiza a acurácia balanceada nos pares (pixel, ano) rotulados de `train` (grade de −1 a 1, passo 0,005), o índice vem da `val` e a regra de início é a mesma da F3 (k=2). Sem `ruptures`. Um par sem nenhuma data válida tem NDVI = NBR = 0 e vira "não floresta"; `metrics.json` registra quantos pares estão assim.
+- **B2:** TempCNN (Pelletier et al., 2019) reimplementada: 3 × (Conv1d 64, kernel 5 + BatchNorm + ReLU + Dropout 0,5) → FC 256 → 1 logit, igual para todos os anos. Entrada por pixel e ano: 23 composições em ordem de data, com 12 bandas em refletância, NDVI e a flag `valid`; passo inválido tem os 13 primeiros canais em 0, sem interpolação. Treino em pixels sorteados (semente 2026; 2048 por recorte de `train`, 1024 por recorte de `val`), BCE com `pos_weight`, AdamW; a época é escolhida pela acurácia balanceada da amostra de `val`, e a avaliação final usa todos os pixels.
+- **P-LTAE (A2):** mesma entrada e mesma codificação de data de P; troca só o Mamba pelo L-TAE original (16 cabeças, d_k = 8, consulta mestra, MLP + LayerNorm), com softmax mascarado aos passos válidos do ano. Decodificador, perda e treino são os de P.
+- **Ref:** a predição é o próprio rótulo do MapBiomas (classe 3 = floresta); o rótulo −1 vira 0 e `metrics.json` registra quantos pixels foram tratados assim. Nas métricas por pixel contra o MapBiomas a linha aparece como "—" (seria 1,0 por construção); as métricas nos pontos de referência valem quando o CSV estiver interpretado.
+- **Tabela da F4:** colunas `modelo | rodada | bal_acc | f1_forest | n | ref_bal_acc | ref_f1 | ref_gain_f1 | ref_onset_exact | ref_onset_pm1 | ref_n`; P e B3 entram pelos `eval_*.json` da F3, sem nova predição; as colunas `ref_*` ficam "—" até a interpretação dos pontos; uma semente (2026), sem ajuste de hiperparâmetros olhando o `test`.
+
 ### 4.5 Métricas
 - **Mapa anual:** F1 de floresta e acurácia balanceada nos pontos de referência e nos pixels do MapBiomas do teste.
 - **Ganho:** F1 nos pontos do estrato "ganho".
@@ -183,6 +190,7 @@ Na F3, as métricas por pixel são calculadas contra o MapBiomas (`val` e `test`
 ### 4.6 Ablações, em ordem de prioridade
 - **A1 — data:** dia real (`PROVENANCE`) × data nominal da composição × sem codificação de data. *Na série de composições, é o que liga o projeto ao PYRREGULAR.*
 - **A2 — codificador:** Mamba (MambaSL) × L-TAE. A versão com L-TAE equivale ao protocolo do PANGAEA.
+  - *Decisão do aluno, 2026-12-03:* a A2 segue a leitura (a): L-TAE original com a mesma codificação de data de P, e não o protocolo do PANGAEA (sem codificação de data, d_k = 4, GroupNorm). Assim a diferença entre P e P-LTAE é atribuível só ao codificador temporal.
 - **A3 — máscara:** descartar os passos inválidos × mantê-los com nuvem.
 - **Extensões, só se os marcos forem cumpridos:**
   - **E1:** saída como classe de trajetória (MambaSL quase sem mudanças);
