@@ -13,6 +13,7 @@ O ``aoi`` sai do ``config.yaml`` da rodada; ``--aoi`` só confirma.
 Colunas ``ref_*``: de ``gold_<split>.json`` se existir, senão de ``gold`` em ``eval_<split>.json``;
 "—" se ``gold`` for texto. Na linha Ref (``kind: ref``), ``bal_acc``, ``f1_forest`` e ``n`` são "—".
 Arredondamento: ``round(valor, 4)`` formatado com ``.4f`` (``n`` é inteiro exato).
+Coluna ``maquina``: ``gpu`` do ``config.yaml`` da rodada; "—" nas rodadas gravadas antes desse campo.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from terrafm_temporal.utils import load_config, repo_path
 
 DASH = "—"
 HEADER = ["modelo", "rodada", "bal_acc", "f1_forest", "n", "ref_bal_acc", "ref_f1", "ref_gain_f1",
-          "ref_onset_exact", "ref_onset_pm1", "ref_n"]
+          "ref_onset_exact", "ref_onset_pm1", "ref_n", "maquina"]
 
 
 def _fmt(value: float) -> str:
@@ -46,7 +47,8 @@ def _table(rows: list[dict]) -> str:
     out = "| " + " | ".join(HEADER) + " |\n|" + "---|" * len(HEADER) + "\n"
     for r in rows:
         pixel = [DASH] * 3 if r["kind"] == "ref" else [_fmt(r["bal_acc"]), _fmt(r["f1_forest"]), str(r["n"])]
-        out += "| " + " | ".join([r["modelo"], r["rodada"], *pixel, *_gold_cells(r["gold"])]) + " |\n"
+        out += "| " + " | ".join([r["modelo"], r["rodada"], *pixel, *_gold_cells(r["gold"]),
+                                  r["maquina"] or DASH]) + " |\n"
     return out + "\nvalores = eval_<split>.json arredondados a 4 casas\n"
 
 
@@ -103,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"EVAL run={run_dir} split={args.split} bal_acc={shown[0]} f1_forest={shown[1]} gold={status}",
               flush=True)
         rows.append({"modelo": cfg["model"]["name"], "rodada": run_dir.name, "kind": kind, "bal_acc": m["bal_acc"],
-                     "f1_forest": m["f1_forest"], "n": m["n"], "gold": gold})
+                     "f1_forest": m["f1_forest"], "n": m["n"], "gold": gold, "maquina": cfg.get("gpu")})
 
     out = repo_path(data_cfg["paths"]["tables"]) / f"{args.table}.md"
     out.parent.mkdir(parents=True, exist_ok=True)

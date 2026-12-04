@@ -75,13 +75,14 @@ def test_table_matches_eval_files(split, table_name):
     table = repo_path(dcfg["paths"]["tables"]) / f"{table_name}.md"
     for line in table.read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 5 and cells[0] in ("p_mamba", "b3"):
+        # 5 colunas na tabela original da F3; as versões seguintes acrescentam ref_* e maquina depois de n
+        if len(cells) >= 5 and cells[0] in ("p_mamba", "b3"):
             rows[cells[0]] = cells
     assert set(rows) == {"p_mamba", "b3"}
     for suffix in ("p_mamba", "b3"):
         d = _latest_full_run(suffix)
         pix = json.loads((d / f"eval_{split}.json").read_text(encoding="utf-8"))["pixel"]["all"]
-        _, run, bal, f1, n = rows[suffix]
+        _, run, bal, f1, n = rows[suffix][:5]
         assert run == d.name
         assert bal == f"{pix['bal_acc']:.4f}"
         assert f1 == f"{pix['f1_forest']:.4f}"
