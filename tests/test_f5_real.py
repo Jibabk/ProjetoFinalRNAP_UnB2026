@@ -53,3 +53,18 @@ def test_units_union_matches_dissolved_app():
     ref_area = app.geometry.union_all().intersection(posses.geometry.union_all()).area
     rel = abs(union_area - ref_area) / ref_area
     assert rel < 0.01, f"union {union_area / 1e4:.2f} ha vs dissolved {ref_area / 1e4:.2f} ha (rel diff {rel:.4%})"
+
+
+@pytest.mark.parametrize("name", ["p_mamba_a1_nominal", "p_mamba_a1_nodate", "p_mamba_a3_keep"])
+def test_variants_forward_real_item(name):
+    """Cada variante da F5 devolve logits [1, 9, 224, 224] finitos sobre o 1o item de treino de Extrema."""
+    mcfg = load_config(f"configs/model/{name}.yaml")
+    dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = build_model(mcfg).to(dev).eval()
+    ds = TokenDataset(dcfg, "train", aoi="extrema", annual=True)
+    item = next(iter(DataLoader(ds, batch_size=1, shuffle=False)))
+    batch = {k: (v.to(dev) if isinstance(v, torch.Tensor) else v) for k, v in item.items()}
+    with torch.no_grad():
+        logits = model(batch)
+    assert tuple(logits.shape) == (1, 9, 224, 224)
+    assert bool(torch.isfinite(logits).all())
