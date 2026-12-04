@@ -608,3 +608,50 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - o teste de fumaça do P no mini (`20261204-1350_p_mamba`) saiu com `git_dirty: true`; é só fumaça;
   - o download foi interrompido e retomado três vezes (troca para o Miniforge, 8 e 15 conexões); a retomada refaz a data incompleta, porque `done[t]` só vira True depois dos três arrays;
   - o `conda init bash` foi bloqueado pelo controle de permissões; o aluno precisa rodá-lo para usar `conda activate` no terminal.
+
+### [2026-12-04] F5 na RTX 5050: plano adaptado, Tasks 1–7 e 3 das 7 rodadas completas (pausa)
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal e orchestrator); implementadores e revisores com sonnet
+- Pedido do aluno:
+  - executar o plano da F5 com o agente orchestrator;
+  - ao ver que o plano era da GTX 1650, adaptá-lo à RTX 5050 e rodar nesta máquina;
+  - na sensibilidade do início (`07b`), contar todos os pixels dos recortes de `test` (opção a);
+  - autorizar as 7 rodadas completas;
+  - pausar depois da 3ª rodada, porque o computador vai ser desligado, e registrar onde a F5 parou, com commit.
+- O que a IA fez:
+  - **Branch e plano:**
+    - criou a branch `f5-analise` a partir da `main` em `7c8788e`, que já tinha o plano (`3f2413c`);
+    - adaptou o plano à RTX 5050 (`a0bfb71`, `162c757`): rodadas F3/F4 de referência `20261204-*`, `figure_run` em `20261204-1612_p_mamba`, tempos por época dos `metrics.json`, rodadas sem `--gold`, caminho completo do `conda` e a regra de as tabelas novas declararem a máquina.
+  - **Manifesto:** gravou `outputs/manifests/f3_f4_runs_sha256.json`, com os 22 arquivos das 6 rodadas F3/F4 desta máquina e permissão só de leitura.
+  - **Tasks 1–7 (orchestrator):**
+    - commits `4c7241f` a `ee3d4d9`: variantes de data e de máscara, `--seed`, unidades de APP por imóvel, relatório por APP, `07b`/`07c`, figuras, aceites reais e fumaças no mini;
+    - a Task 5 também alterou `evaluate.py` (`gold_metrics` com `k`, padrão 2).
+  - **Rodadas completas:**
+    - lançou as rodadas em série com um script fora do repositório (`~/f5run/f5_runner.sh`), com fila em `outputs/logs/f5_runner.log`;
+    - a pedido do aluno, encerrou o script durante a 3ª rodada, sem interromper o treino (linha `PAUSE` na fila).
+- Resultado:
+  - **Testes:**
+    - suíte `-m "not network"`: 395 passaram, 12 deselecionados;
+    - aceites `test_f3_checkpoint_reproduces_pred` (0 pixels diferentes), `test_units_union_matches_dissolved_app` e `test_variants_forward_real_item`: passaram.
+  - **APP:** `APP_UNITS n=72 area_ha=157.23 overlap_ha=4.53` (`outputs/logs/f5_app_units.log`).
+  - **Rodadas completas**, todas com `git_commit` `ee3d4d9`, `git_dirty: false` e semente 2026 (`val_bal_acc` da melhor época, do `metrics.json`):
+
+    | rodada | melhor época / rodadas | val_bal_acc |
+    |---|---|---|
+    | `20261204-1807_p_mamba_a1_nominal` | 22 / 30 | 0.9173 |
+    | `20261204-1822_p_mamba_a1_nodate` | 13 / 21 | 0.8940 |
+    | `20261204-1833_p_mamba_a3_keep` | 13 / 21 | 0.9061 |
+
+  - **Onde a F5 parou:**
+    - faltam 4 rodadas da Task 8, na ordem: P semente 2027, P 2028, B3 2027 e B3 2028 (comandos na Task 7, Passo 4, do plano; logs `outputs/logs/f5_train_{p,b3}_s{2027,2028}.log`);
+    - depois vem a Task 9 inteira: avaliação, tabelas, relatório por APP, `07b` (opção a), figuras, auditoria, aceites, PLANO e PR.
+    - Na retomada:
+      - conferir que a árvore está limpa;
+      - relançar só as 4 que faltam, uma por vez;
+      - não refazer as 3 que já terminaram.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - as 4 rodadas restantes vão partir do commit desta entrada (só documentação), e não de `ee3d4d9`; o código é o mesmo, mas o `git_commit` delas vai diferir do das 3 primeiras;
+  - os fatos de APP diferem um pouco dos medidos na GTX 1650 (296 contra 299 feições que tocam as Posses; área mínima e máxima por imóvel); a causa não foi investigada;
+  - o 1º monitor tinha um erro de contagem e deu um falso "fim de rodada"; foi corrigido e não afetou o treino;
+  - pendências menores das revisões das Tasks 1–7 ficam para a revisão final da Task 9 (lista em `.superpowers/sdd/2026-12-03-f5-analise/progress.md`, não versionado).
