@@ -48,9 +48,13 @@ class MambaTemporalHead(nn.Module):
         n_heads: int = 8,
         kernel: int = 5,
         max_years: int = 9,
+        date_encoding: bool = True,
     ) -> None:
         super().__init__()
         self.d = d
+        # A1 "sem data": False pula `add_date_encoding`; doy_proj e year_emb continuam
+        # existindo (sem uso) para o state_dict manter as mesmas chaves.
+        self.date_encoding = date_encoding
         self.kernel = kernel
         self.proj = nn.Linear(d_in, d)
         self.doy_proj = nn.Linear(2, d)
@@ -79,7 +83,8 @@ class MambaTemporalHead(nn.Module):
         b, t, n, _ = tokens.shape
         dtype = self.proj.weight.dtype
         x = self.proj(tokens.to(dtype))  # [B,T,N,d]
-        x = add_date_encoding(x, doy, year_idx, self.doy_proj, self.year_emb)
+        if self.date_encoding:
+            x = add_date_encoding(x, doy, year_idx, self.doy_proj, self.year_emb)
         x = x.permute(0, 2, 1, 3).reshape(b * n, t, self.d)
         v = valid.permute(0, 2, 1).reshape(b * n, t)
         yr = year_idx[:, None, :].expand(b, n, t).reshape(b * n, t)
