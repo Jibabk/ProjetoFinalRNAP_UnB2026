@@ -17,6 +17,7 @@
 | Treino em Extrema e teste nas Posses | A sub-bacia das Posses tem só ~1.200 ha, o que dá 2–3 recortes de 224×224. Ela fica reservada para teste e fiscalização. O treino usa o resto do município. |
 | Normalização oficial do TerraFM (25/11) | O commit `e245c347` do upstream publicou `normalize(x, "s2_l2a")`, a ordem das bandas e a licença MIT. O wrapper recebe DN brutos e usa essa normalização; a sondagem da seção 4.7 só a confirma. |
 | Desenvolvimento nesta máquina, execução em outra (25/11) | Os testes rodam na GTX 1650 de 4 GB; as rodadas completas, em outra máquina, com RTX 2070 Max-Q de 8 GB. O `environment.yml` serve às duas, que são Turing (sm_75). |
+| Segunda máquina ativa: RTX 5050 em WSL2 (04/12) | Entra uma máquina com RTX 5050 de 8 GB (Blackwell, sm_120), dentro do WSL2 (Ubuntu 24.04), e as duas ficam ativas para desenvolvimento e rodadas: a GTX 1650 em Windows com `environment.yml` (`torch 2.14.1+cu126`) e a RTX 5050 com `environment-cu130.yml` (`torch 2.14.1+cu130`); o env se chama `rnap` nas duas. A build `cu126` não tem kernels para sm_120. O Windows nativo foi descartado na RTX 5050 porque o Smart App Control bloqueia os binários do conda-forge. No Linux o PyTorch despacha algumas operações para kernels Triton, que exigem um compilador C; o env da RTX 5050 define `TORCH_DISABLE_NATIVE_JIT=1` e usa os kernels CUDA nativos do PyTorch. **Regras:** (1) cada tabela declara a máquina e não mistura rodadas das duas, porque as builds podem dar números diferentes com a mesma semente; (2) o `config.yaml` de cada rodada grava `torch_version`, `gpu` e `os`; (3) cada máquina calcula o seu `data/` com os próprios scripts (BDC, MapBiomas pelo GEE, APP, recortes, tokens, séries anuais, amostras por pixel); na RTX 5050 o pacote do SICAR é baixado de novo do CAR e pode ser mais novo que o da F1, e o BDC e o MapBiomas também são baixados de novo, então os dados das duas máquinas podem diferir, o que reforça a regra (1); (4) os pontos de referência (`data/gold/pontos_referencia.csv`) ainda não foram interpretados: o `03b_reference_points.py` não roda na RTX 5050 e as métricas nos pontos de referência não são usadas até nova decisão; (5) o código circula só pelo GitHub. |
 
 > **Impacto no artigo final.** O roteiro fala em S1+S2 e só nas Posses. O artigo terá de dizer que o MVP usa apenas S2 (BDC) e treina em Extrema. Se o S1 entrar como extensão, isso também precisa constar.
 
@@ -43,6 +44,8 @@
 ## 2. Ambiente
 
 **Recomendação:** Windows nativo com Miniforge (conda-forge), VS Code e a extensão do Claude Code. É o caminho com menos peças para 3 semanas.
+
+**Desde 04/12:** além da GTX 1650 (tabela abaixo), uma RTX 5050 em WSL2, com `environment-cu130.yml` (`torch 2.14.1+cu130`, `TORCH_DISABLE_NATIVE_JIT=1`); ver a decisão de 04/12 na seção 0.
 
 | Item | Escolha | Observação |
 |---|---|---|

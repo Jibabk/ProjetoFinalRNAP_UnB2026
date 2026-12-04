@@ -319,6 +319,59 @@ def test_main_resumes_after_failure_in_middle_date(tmp_path, monkeypatch, capsys
     assert set(calls) == {"20240711", "20240727"}
 
 
+def _download_days(tmp_path, monkeypatch, workers, reader):
+    """Roda ``download`` no recorte do mini com ``bdc.read_workers = workers``; devolve o grupo Zarr."""
+    data_cfg = load_config("configs/data.yaml")
+    data_cfg["bdc"]["read_workers"] = workers
+    grid = Grid.from_config(data_cfg)
+    (rec,), _, _ = dl.select_recortes("mini", data_cfg, load_config("configs/aoi.yaml"), grid)
+    by_date = {d: {"029030": it} for d, it in zip(DAYS, _dated_items(data_cfg, DAYS))}
+    monkeypatch.setattr(dl, "read_mosaic", reader)
+    assert dl.download([rec], by_date, tmp_path, data_cfg, grid) == len(DAYS)
+    return zarr.open_group(tmp_path / f"{rec.id}.zarr", mode="r")
+
+
+def test_download_reads_assets_in_parallel_within_gdal_env(tmp_path, monkeypatch):
+    """Com read_workers > 1 as 15 leituras de uma data se sobrepõem, e cada uma vê o gdal_env do config."""
+    import threading
+    import time as _time
+
+    base, lock = _fake_reader([]), threading.Lock()
+    state = {"now": 0, "peak": 0, "timeouts": set()}
+
+    def slow_reader(hrefs, bounds, g, fill, **kw):
+        with lock:
+            state["now"] += 1
+            state["peak"] = max(state["peak"], state["now"])
+        state["timeouts"].add(rasterio.env.getenv()["GDAL_HTTP_TIMEOUT"])  # levanta se não houver Env na thread
+        _time.sleep(0.05)
+        with lock:
+            state["now"] -= 1
+        return base(hrefs, bounds, g, fill, **kw)
+
+    _download_days(tmp_path, monkeypatch, 8, slow_reader)
+    assert state["peak"] > 1
+    assert state["timeouts"] == {load_config("configs/data.yaml")["bdc"]["gdal_env"]["GDAL_HTTP_TIMEOUT"]}
+
+
+def test_download_parallel_matches_sequential(tmp_path, monkeypatch):
+    """1 thread e 8 threads gravam cubos idênticos (dados com valores distintos por banda e data)."""
+    bands = load_config("configs/data.yaml")["bdc"]["bands"]
+
+    def reader(hrefs, bounds, g, fill, **kw):
+        out = _fake_reader([])(hrefs, bounds, g, fill, **kw)
+        name = hrefs[0].rsplit("/", 1)[1][:-4]
+        if name in bands:
+            out = out + 10 * bands.index(name)  # cada banda com um valor próprio
+        return out
+
+    seq = _download_days(tmp_path / "seq", monkeypatch, 1, reader)
+    par = _download_days(tmp_path / "par", monkeypatch, 8, reader)
+    for k in ("x", "valid", "doy", "date", "done"):
+        assert np.array_equal(seq[k][:], par[k][:]), k
+    assert len({int(seq["x"][0, b, 0, 0]) for b in range(12)}) == 12  # as bandas ficaram nos canais certos
+
+
 def _neg_reader(neg_by_band):
     """Leitor sintético: ``neg_by_band`` = {nome da banda: valor negativo no pixel (0, 0) da data 20240711}."""
     base = _fake_reader([])

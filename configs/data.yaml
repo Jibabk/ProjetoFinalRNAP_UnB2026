@@ -30,6 +30,10 @@ bdc:
   neg_dn_clip_min: -1000   # DN em [-1000, -1] vira 1 (decisão de 2026-12-01); abaixo disso a leitura falha
   invalid_scl: [0, 1, 3, 8, 9, 10]
   gdal_env: {GDAL_HTTP_TIMEOUT: 60, GDAL_HTTP_MAX_RETRY: 5, GDAL_HTTP_RETRY_DELAY: 5, GDAL_DISABLE_READDIR_ON_OPEN: EMPTY_DIR}
+  # Conexões simultâneas por data no 01_download_bdc.py (decisão do aluno, 2026-12-04): o servidor limita a
+  # vazão por conexão (~0,5 MB/s com 1 conexão; ~1,9 MB/s somados com 4, medido em 2026-12-04).
+  # Com 8, ~19 s por data em Extrema; 15 = uma conexão por camada (acima disso não há ganho).
+  read_workers: 15
   # BDC_SM_V2, conferido em 25/11/2026 nos COGs S2-16D_V2_{029029,029030,030030}_20240625
   grid:
     crs_wkt: 'PROJCS["unknown",GEOGCS["unknown",DATUM["Unknown based on GRS80 ellipsoid",SPHEROID["GRS 1980",6378137,298.257222101004,AUTHORITY["EPSG","7019"]]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]]],PROJECTION["Albers_Conic_Equal_Area"],PARAMETER["latitude_of_center",-12],PARAMETER["longitude_of_center",-54],PARAMETER["standard_parallel_1",-2],PARAMETER["standard_parallel_2",-22],PARAMETER["false_easting",5000000],PARAMETER["false_northing",10000000],UNIT["metre",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH]]'

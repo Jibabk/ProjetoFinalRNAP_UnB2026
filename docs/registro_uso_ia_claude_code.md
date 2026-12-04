@@ -566,18 +566,45 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - as colunas de referência continuam "—" até o CSV cego ser interpretado e juntado; depois, `07_evaluate.py --gold` com `--from-eval` em todas as rodadas;
   - o `eval_*.json` da Ref grava bal_acc = f1 = 1,0 por construção (rótulo contra ele mesmo); a tabela mostra "—", e esses valores não devem ser citados.
 
-### [2026-12-03] Planejamento da F5 (análise)
-- Etapa: experimentos
+### [2026-12-04] Segunda máquina ativa: RTX 5050 em WSL2 com torch cu130
+- Etapa: ambiente
 - Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
-- Pedido do aluno: planejar a F5 do §7 (A1, A3, sementes, indicador por APP, figuras); perguntou também o que falta para concluir o projeto depois da F5; ao fim, pediu um prompt para executar o plano numa nova conversa.
+- Pedido do aluno: continuar o desenvolvimento numa nova máquina (RTX 5050 de 8 GB) mantendo a máquina da GTX 1650 também ativa; cada tabela declara a máquina; registrar a GPU e a build do torch em cada rodada; copiar `data/` e `outputs/runs/` em vez de recalcular.
 - O que a IA fez:
-  - conferiu, só lendo, o código da cabeça temporal, do dataset, da predição e do pós-processamento, a camada `data/vector/app.gpkg` (um único MultiPolygon dissolvido, 152,7 ha nas Posses) e o SICAR bruto (299 feições de 72 imóveis nas Posses, com `cod_imovel`);
-  - perguntou ao aluno quatro decisões: APP = imóvel do CAR; referência de F_j = MapBiomas 2025; A1 "sem data" sem sen/cos e sem embedding do ano; sementes 2027 e 2028 para P e B3;
-  - escreveu `docs/superpowers/plans/2026-12-03-f5-analise.md` (9 tarefas) e o ajustou após a revisão do advisor (rodadas da F3/F4 só lidas; aceite que reproduz a predição do P da F3; árvore limpa durante as avaliações);
-  - conferiu que os 12 recortes de `test` cobrem as Posses (0,0 ha descoberto) e gravou `outputs/manifests/f3_f4_runs_sha256.json` (SHA-256 de 22 arquivos das 6 rodadas da F3/F4);
-  - gerou o prompt de execução da F5 para uma nova conversa.
-- Resultado: plano da F5 pronto, ainda sem commit e sem branch; nenhum código, treino nem resultado novo.
+  - diagnosticou que, nesta máquina, o Windows nativo não serve (o Smart App Control bloqueia o `python.exe` do conda-forge, código 0xC0E90002) e que a build `torch 2.14.1+cu126` não roda na RTX 5050 (sm_120, "no kernel image");
+  - no WSL2 (Ubuntu 24.04), instalou o Miniconda, deixou só o canal conda-forge e criou o env `rnap` a partir do novo `environment-cu130.yml` (`torch 2.14.1+cu130`, `TORCH_DISABLE_NATIVE_JIT=1` no próprio env, porque sem compilador C os kernels Triton do PyTorch falham no backward);
+  - registrou a decisão na §0 e na §2 de `docs/PLANO_IMPLEMENTACAO.md` e atualizou a seção Ambiente do `CLAUDE.md`, com as duas máquinas ativas e as regras de convivência;
+  - `tests/test_environment.py` passou a aceitar as builds `cu126` e `cu130` e a conferir a arquitetura da GPU instalada;
+  - `utils.env_info()` grava `torch_version`, `gpu` e `os` no `config.yaml` de cada rodada (`make_run_dir`), com teste em `tests/test_probe.py` (escrito antes, visto falhar e depois passar).
+- Resultado: no WSL, `pytest -m "not network"` passa em tudo fora dos arquivos `*_real` (320 passaram, 10 pulados); as 16 falhas restantes estão todas em `*_real` e vêm da falta de `data/` e `outputs/runs/` nesta máquina.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros:
-  - os tempos de GPU (~6–7 h para 7 treinos) são estimativas a partir dos logs da F3, não medições;
-  - cinco interpretações do plano (doy nominal de `date`, `doy` nominal nos tokens sem dado na A3, `min_px` = 10, figuras com o P de semente 2026, k = 3 como contagem de pixels) não foram perguntadas uma a uma; valem pela aprovação do plano.
+  - os testes no WSL rodaram sobre a árvore do Windows (`/mnt/c`, `PYTHONPATH=src`), sem o pacote editável; falta rodar a suíte no clone do GitHub dentro do WSL, com os dados copiados;
+  - falta rodar a suíte na GTX 1650 depois do merge, para confirmar a `cu126`;
+  - as rodadas de F3 e F4 já feitas não têm `torch_version`, `gpu` e `os` no `config.yaml` (todas vieram da GTX 1650 com `cu126`);
+  - o `TORCH_DISABLE_NATIVE_JIT=1` muda quais kernels rodam no Linux; o efeito disso nos números não foi medido.
+
+### [2026-12-04] RTX 5050: dados recalculados, download paralelo do BDC e F2–F4 refeitas
+- Etapa: dados
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: recalcular `data/` na RTX 5050 em vez de copiar (SICAR baixado de novo do CAR; pontos de referência fora até nova decisão); usar Miniforge no lugar do Miniconda; acrescentar a coluna da máquina nas tabelas; acelerar o download do BDC (8 e depois 15 conexões); rodar F3 e F4 nesta máquina.
+- O que a IA fez:
+  - clonou o repositório do GitHub em `~/RNAP_UnB2026` (WSL); registrou no PLANO §0 e no CLAUDE.md que cada máquina calcula o seu `data/` e que o `03b` não roda aqui (`863b6e2`);
+  - instalou o gcloud em `~/google-cloud-sdk` para a autenticação do GEE (o cliente padrão do `earthengine authenticate` foi bloqueado pelo Google); o aluno autenticou;
+  - trocou o Miniconda pelo Miniforge no WSL (env `rnap` recriado do `environment-cu130.yml`; versões iguais, salvo patches de bibliotecas de rede e autenticação) e desinstalou o Miniconda do Windows;
+  - `07_evaluate.py` ganhou a coluna `maquina` (`gpu` do `config.yaml`); `test_f3_real` passou a ler as 5 primeiras células, porque a tabela da F3 ganhou as colunas `ref_*` depois desse teste (`fb0e98c`);
+  - mediu a vazão do servidor do BDC (~0,5 MB/s por conexão; ~1,9 MB/s somados com 4) e fez o `01_download_bdc.py` ler as 15 camadas de cada data em paralelo, cada thread com o seu `rasterio.Env` (`5a7a993`, `bdc.read_workers: 8`; `f6ee159`, 15); o cubo do mini rebaixado em paralelo saiu idêntico ao sequencial;
+  - rodou, nesta ordem: pesos do TerraFM, BDC do mini, `--step posses`, MapBiomas (GEE), `--step app`, BDC de Extrema, tokens, sondagem de sanidade, séries anuais, amostras por pixel, treinos de P, B3, P-LTAE, B2, B1 e Ref, avaliações e a suíte completa (logs em `outputs/logs/`, fila em `outputs/logs/pipeline_extrema.log`).
+- Resultado:
+  - `--step posses`: 1200 ha, divisão 46/15/12; `--step app`: `APP area_ha=1527.0`; MapBiomas: 73 recortes, 2017–2025;
+  - BDC de Extrema: 207 datas × 73 recortes; 62 avisos distintos (1 `WARN nogeo`, 61 `WARN neg`, mínimo −670), em 4 partes de log (`f1_bdc_extrema_part{1,2,3}*.log` e `f1_bdc_extrema.log`); tempo por data ~115 s em série, ~19 s com 8 conexões e ~11 s com 15;
+  - sondagem: `bal_acc_val=0.9110 passed=True` (`outputs/runs/20261204-1607_sanity_probe`);
+  - tabelas desta máquina em `outputs/tables/` (`f3_p_vs_b3`, `f3_p_vs_b3_val`, `f4_test`, `f4_val`), todas com `maquina = NVIDIA GeForce RTX 5050`; rodadas de `20261204-1612_p_mamba` a `20261204-1656_ref_mapbiomas`, todas com `git_commit` `f6ee159` e `git_dirty: false`;
+  - `pytest -m "not network"`: 350 passaram (`outputs/logs/pytest_full_rtx5050.log`).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - as tabelas desta máquina não se misturam com as da GTX 1650 (regra 1 do PLANO §0); os dados também podem diferir (SICAR, BDC e MapBiomas baixados de novo);
+  - uma semente só; as colunas de referência ficam "—" até a interpretação dos pontos;
+  - o teste de fumaça do P no mini (`20261204-1350_p_mamba`) saiu com `git_dirty: true`; é só fumaça;
+  - o download foi interrompido e retomado três vezes (troca para o Miniforge, 8 e 15 conexões); a retomada refaz a data incompleta, porque `done[t]` só vira True depois dos três arrays;
+  - o `conda init bash` foi bloqueado pelo controle de permissões; o aluno precisa rodá-lo para usar `conda activate` no terminal.

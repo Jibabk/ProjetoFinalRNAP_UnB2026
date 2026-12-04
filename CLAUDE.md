@@ -25,11 +25,16 @@ O projeto fiscaliza a restauração de APPs no Conservador das Águas, em Extrem
 - **Caminhos** vêm sempre dos YAML em `configs/`; nada de caminho absoluto no código.
 
 ## Ambiente
-- **Sistema:** Windows, conda env `rnap` (Python 3.11, PyTorch 2.14.1+cu126).
-- **Máquinas:** desenvolvimento e testes nesta máquina, com GTX 1650 de 4 GB; rodadas completas em outra máquina, com RTX 2070 Max-Q de 8 GB. Use fp16 na inferência e lotes pequenos.
-- **Mamba:** use `mambapy` (PyTorch puro). O `mamba-ssm` não roda no Windows.
+- **Duas máquinas ativas (desde 04/12)**, ambas com conda env `rnap` (Python 3.11). Confira em qual você está (`nvidia-smi`) antes de rodar:
+  - **GTX 1650 de 4 GB**, Windows nativo, `environment.yml` (PyTorch 2.14.1+cu126);
+  - **RTX 5050 de 8 GB** (sm_120), WSL2/Ubuntu 24.04, `environment-cu130.yml` (PyTorch 2.14.1+cu130, com `TORCH_DISABLE_NATIVE_JIT=1` no próprio env, porque não há compilador C para o Triton). O repositório e `data/` ficam no disco do Linux (`~/RNAP_UnB2026`), não em `/mnt/c`. A build `cu126` não roda nesta placa.
+- **Tabelas:** cada tabela declara a máquina e não mistura rodadas das duas. O `config.yaml` de cada rodada grava `torch_version`, `gpu` e `os`.
+- **Dados e código entre as máquinas:** cada máquina calcula o seu `data/` com os scripts (na RTX 5050, o SICAR foi baixado de novo do CAR); os dados podem diferir entre as duas. O código circula só pelo GitHub.
+- **Pontos de referência:** ainda não interpretados. Não rode o `03b_reference_points.py` na RTX 5050 nem use métricas nos pontos de referência até nova decisão.
+- Use fp16 na inferência e lotes pequenos.
+- **Mamba:** use `mambapy` (PyTorch puro) nas duas máquinas, para manter o modelo igual ao das rodadas de F3 e F4.
 - **Comandos:**
-  - criar o ambiente: `conda env create -f environment.yml` e depois `conda run -n rnap --no-capture-output pip install -e . --no-deps`;
+  - criar o ambiente: `conda env create -f environment.yml` (GTX 1650) ou `-f environment-cu130.yml` (RTX 5050) e depois `conda run -n rnap --no-capture-output pip install -e . --no-deps`;
   - terminal interativo: `conda activate rnap`;
   - scripts: `conda run -n rnap --no-capture-output python scripts/<NN>_<nome>.py --config configs/<arquivo>.yaml`;
   - pesos do TerraFM-B: `conda run -n rnap --no-capture-output python scripts/00_download_weights.py --config configs/model/terrafm.yaml`;
