@@ -14,6 +14,7 @@ paths:
   pixel_samples: data/pixel_samples          # amostras por pixel de B2 (F4)
   pixel_samples_mini: data/pixel_samples_mini
   tables: outputs/tables          # tabelas de resultado (não versionado)
+  figures: outputs/figures        # figuras do artigo (não versionado)
   labels: data/labels/mapbiomas_c11
   splits: data/splits/recortes.csv
   gold: data/gold/pontos_referencia.csv
