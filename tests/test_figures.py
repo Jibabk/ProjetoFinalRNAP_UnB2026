@@ -112,3 +112,15 @@ def test_fails_when_app_report_lacks_the_figure_run(tmp_path):
     with pytest.raises(SystemExit) as e:
         _script().main(args)
     assert "units_run.csv" in str(e.value)
+
+
+def test_trajectories_legend_lists_ndvi_p_and_mapbiomas_once(tmp_path):
+    args = _setup(tmp_path)
+    mod = _script()
+    cfg = mod.load_config(args[1])
+    run = mod.repo_path(mod.load_config(args[3])["figure_run"])
+    picks = [("r000c000", 1, 1), ("r000c000", 2, 2), ("r000c001", 3, 3)]
+    fig = mod.build_trajectories_figure(picks, run, mod.repo_path(cfg["paths"]["annual"]),
+                                        mod.repo_path(cfg["paths"]["labels"]))
+    texts = [t.get_text() for t in fig.legends[0].get_texts()]
+    assert texts == ["NDVI (mediana anual)", "P (floresta)", "MapBiomas (floresta)"]

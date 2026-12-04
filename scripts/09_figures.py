@@ -188,13 +188,14 @@ def draw_trajectory_pixels(pixels: dict, pred_dir: Path, n: int, seed: int) -> l
     return [cand_sorted[i] for i in idx]
 
 
-def fig_trajectories(picks, run: Path, annual: Path, labels: Path, out: Path) -> None:
+def build_trajectories_figure(picks, run: Path, annual: Path, labels: Path):
     ch = INDEX_CHANNEL["ndvi"]
     ncols = 3
     nrows = -(-len(picks) // ncols)
     fig, axes = plt.subplots(nrows, ncols, figsize=(4.2 * ncols, 3.2 * nrows), squeeze=False)
     for ax in axes.ravel()[len(picks):]:
         ax.axis("off")
+    twins = []
     for ax, (rid, r, c) in zip(axes.ravel(), picks):
         p = _group(run / "pred_test" / f"{rid}.zarr")
         years = [int(y) for y in p["year"][:]]
@@ -212,6 +213,7 @@ def fig_trajectories(picks, run: Path, annual: Path, labels: Path, out: Path) ->
         ax.set_xticks(years)
         ax.set_xticklabels([str(y)[2:] for y in years], fontsize=7)
         ax2 = ax.twinx()
+        twins.append(ax2)
         ax2.step(years, yhat, where="mid", color="tab:blue", label="P (floresta)")
         mb_ok = mb != -1
         ax2.plot(np.asarray(mb_years)[mb_ok], mb[mb_ok] * 0.9 + 0.05, "s", color="tab:red", ms=4,
@@ -222,9 +224,14 @@ def fig_trajectories(picks, run: Path, annual: Path, labels: Path, out: Path) ->
         ax2.set_yticklabels(["não", "sim"], fontsize=7)
         ax.set_title(f"{rid} (linha {r}, coluna {c}); início {onset}", fontsize=8)
     h1, l1 = axes[0][0].get_legend_handles_labels()
-    h2, l2 = axes[0][0].figure.axes[1].get_legend_handles_labels()
+    h2, l2 = twins[0].get_legend_handles_labels()
     fig.legend(h1 + h2, l1 + l2, loc="lower center", ncol=3, frameon=False, fontsize=8)
     fig.tight_layout(rect=(0, 0.06, 1, 1))
+    return fig
+
+
+def fig_trajectories(picks, run: Path, annual: Path, labels: Path, out: Path) -> None:
+    fig = build_trajectories_figure(picks, run, annual, labels)
     fig.savefig(out, dpi=DPI)
     plt.close(fig)
 
