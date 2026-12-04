@@ -5,11 +5,14 @@ de cada recorte pendente é gravada no seu cubo. Rodar de novo pula o que já es
 Saída por linha: ``DATE``, ``SKIP`` e, no fim, ``DONE``. Um COG do BDC sem georreferência herda a
 do irmão do mesmo item (ver ``bdc.read_mosaic``) e deixa uma linha ``WARN nogeo <data> <href>``.
 DN negativo entre ``bdc.neg_dn_clip_min`` e -1 vira 1 e deixa ``WARN neg <data> <banda> n=<n> min=<v>``.
+As 15 camadas de uma data (12 bandas e 3 auxiliares) são lidas em paralelo, com ``bdc.read_workers``
+conexões: o servidor do BDC limita a vazão por conexão. O processamento e a gravação seguem em série.
 """
 from __future__ import annotations
 
 import argparse
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -84,8 +87,9 @@ def download(recortes: list[Recorte], by_date: dict, cube_dir: Path, data_cfg: d
     cube_dir.mkdir(parents=True, exist_ok=True)
     cubes = {r.id: create_cube(cube_dir / f"{r.id}.zarr", dates, grid.size_px) for r in recortes}
     res = grid.res
+    gdal_env = bdc["gdal_env"]
 
-    with rasterio.Env(**bdc["gdal_env"]):
+    with ThreadPoolExecutor(max_workers=int(bdc["read_workers"])) as pool:
         for t, day in enumerate(dates):
             pending = [r for r in recortes if not cubes[r.id]["done"][t]]
             if not pending:
@@ -101,21 +105,28 @@ def download(recortes: list[Recorte], by_date: dict, cube_dir: Path, data_cfg: d
 
             def read(name: str, fill: int) -> np.ndarray:
                 hrefs = [tiles[k].assets[name].href for k in sorted(tiles)]
-                return read_mosaic(hrefs, (xmin, ymin, xmax, ymax), grid, fill,
-                                   siblings=lambda h: siblings.get(h, ()), on_nogeo=warn_nogeo)
+                with rasterio.Env(**gdal_env):  # o Env do rasterio vale só na thread que o abre
+                    return read_mosaic(hrefs, (xmin, ymin, xmax, ymax), grid, fill,
+                                       siblings=lambda h: siblings.get(h, ()), on_nogeo=warn_nogeo)
+
+            # as 15 leituras em paralelo; um erro em qualquer uma sobe no .result() abaixo
+            fills = {**{b: bdc["nodata"] for b in bdc["bands"]}, "SCL": 0, "CLEAROB": 0,
+                     "PROVENANCE": _PROVENANCE_NODATA}
+            futures = {name: pool.submit(read, name, fill) for name, fill in fills.items()}
+            raw = {name: f.result() for name, f in futures.items()}
 
             # pixel que nenhum tile cobre: bandas 0 (nodata), CLEAROB 0, SCL 0 e PROVENANCE -1 => valid=False
             # read_mosaic pode devolver dtypes promovidos (int32, int16...); cada banda vira uint16 pelo valor.
             # DN negativo pequeno (>= neg_dn_clip_min) vira 1 antes do cast e de valid_mask; abaixo disso o cast falha.
             bands = []
             for b in bdc["bands"]:
-                band, n_neg, min_neg = clip_small_negative_dn(read(b, bdc["nodata"]), bdc["neg_dn_clip_min"])
+                band, n_neg, min_neg = clip_small_negative_dn(raw[b], bdc["neg_dn_clip_min"])
                 if n_neg:
                     print(f"WARN neg {day.isoformat()} {b} n={n_neg} min={min_neg}", flush=True)
                 bands.append(to_dn_uint16(band))
             bands = np.stack(bands)
-            scl, clearob = read("SCL", 0), read("CLEAROB", 0)
-            doy = doy_from_provenance(read("PROVENANCE", _PROVENANCE_NODATA))
+            scl, clearob = raw["SCL"], raw["CLEAROB"]
+            doy = doy_from_provenance(raw["PROVENANCE"])
             valid = valid_mask(bands, scl, clearob, invalid_scl)
 
             for r in pending:

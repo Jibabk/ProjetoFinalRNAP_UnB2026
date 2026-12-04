@@ -167,6 +167,13 @@ def test_make_run_dir_writes_seed_and_commit(tmp_path, monkeypatch):
     assert cfg["a"] == 1 and cfg["seed"] == 7
     assert re.fullmatch(r"[0-9a-f]{40}", cfg["git_commit"])
     assert isinstance(cfg["git_dirty"], bool)
+    # máquina da rodada: build do torch, GPU (None sem CUDA) e sistema operacional
+    import platform
+
+    import torch
+    assert cfg["torch_version"] == torch.__version__
+    assert cfg["gpu"] == (torch.cuda.get_device_name(0) if torch.cuda.is_available() else None)
+    assert cfg["os"] == platform.system()
 
     class _Fixed(dt.datetime):
         @classmethod

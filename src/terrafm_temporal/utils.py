@@ -72,15 +72,26 @@ def git_info() -> dict:
     return {"git_commit": _git("rev-parse", "HEAD"), "git_dirty": bool(_git("status", "--porcelain"))}
 
 
+def env_info() -> dict:
+    """Máquina da rodada: ``torch_version`` (build, ex. ``2.14.1+cu130``), ``gpu`` (None sem CUDA) e ``os``."""
+    import platform
+
+    import torch
+    gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    # str(): torch.__version__ é TorchVersion, que o yaml.safe_dump não representa
+    return {"torch_version": str(torch.__version__), "gpu": gpu, "os": platform.system()}
+
+
 def make_run_dir(runs_dir: Path, name: str, config: dict, seed: int) -> Path:
     """Cria ``<runs_dir>/<AAAAMMDD-HHMM>_<name>/`` e grava ``config.yaml``.
 
-    O arquivo traz ``config`` mais ``seed``, ``git_commit`` (``git rev-parse HEAD``) e ``git_dirty``
-    (há mudanças não commitadas). Uma pasta que já existe levanta ``FileExistsError``.
+    O arquivo traz ``config`` mais ``seed``, ``git_commit`` (``git rev-parse HEAD``), ``git_dirty``
+    (há mudanças não commitadas) e a máquina (``env_info``: ``torch_version``, ``gpu``, ``os``).
+    Uma pasta que já existe levanta ``FileExistsError``.
     """
     run_dir = Path(runs_dir) / f"{datetime.datetime.now():%Y%m%d-%H%M}_{name}"
     run_dir.mkdir(parents=True, exist_ok=False)
-    info = {"seed": seed, **git_info()}
+    info = {"seed": seed, **git_info(), **env_info()}
     with open(run_dir / "config.yaml", "w", encoding="utf-8") as f:
         yaml.safe_dump({**config, **info}, f, sort_keys=False, allow_unicode=True)
     return run_dir

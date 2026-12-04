@@ -115,4 +115,7 @@ def test_f4_table_matches_eval_files():
             assert cells[3] == f"{round(m['f1_forest'], 4):.4f}", key
             assert cells[4] == str(m["n"]), key
         if not isinstance(res["gold"], dict):  # pontos ainda não interpretados
-            assert cells[5:] == ["—"] * 6, key
+            assert cells[5:11] == ["—"] * 6, key
+        # maquina: gpu do config.yaml da rodada ("—" nas rodadas anteriores ao campo)
+        conf = yaml.safe_load((d / "config.yaml").read_text(encoding="utf-8"))
+        assert cells[11] == (conf.get("gpu") or "—"), key

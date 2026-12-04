@@ -27,9 +27,11 @@ def test_package_is_editable_install():
 
 @pytest.mark.gpu
 def test_torch_cuda():
-    assert torch.__version__ == "2.14.1+cu126"
+    # cu126: environment.yml (GTX 1650/RTX 2070, até F4); cu130: environment-cu130.yml (RTX 5050, WSL2)
+    assert torch.__version__ in ("2.14.1+cu126", "2.14.1+cu130")
     assert torch.cuda.is_available()
-    assert "sm_75" in torch.cuda.get_arch_list()  # GTX 1650 e RTX 2070 são Turing (sm_75)
+    major, minor = torch.cuda.get_device_capability(0)
+    assert f"sm_{major}{minor}" in torch.cuda.get_arch_list()
 
 
 @pytest.mark.gpu

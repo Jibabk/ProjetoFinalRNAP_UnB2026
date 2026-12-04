@@ -405,7 +405,7 @@ def test_table_matches_eval_json(tmp_path, monkeypatch, capsys):
     table = {}
     for ln in text.splitlines():
         cells = [c.strip() for c in ln.strip("|").split("|")]
-        if ln.startswith("| ") and len(cells) == 11 and cells[0] != "modelo" and "---" not in cells[0]:
+        if ln.startswith("| ") and len(cells) == 12 and cells[0] != "modelo" and "---" not in cells[0]:
             table[cells[1]] = cells
     assert set(table) == {r.name for r in runs}
     for r in runs:
@@ -560,12 +560,34 @@ def test_table_ref_columns(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     text = (tmp_path / "tables" / "t.md").read_text(encoding="utf-8")
     assert text.splitlines()[0] == ("| modelo | rodada | bal_acc | f1_forest | n | ref_bal_acc | ref_f1 | ref_gain_f1 "
-                                    "| ref_onset_exact | ref_onset_pm1 | ref_n |")
+                                    "| ref_onset_exact | ref_onset_pm1 | ref_n | maquina |")
     t = _cells(text)
-    assert t[runs[0].name][2:] == ["1.0000", "1.0000", "99", "0.8000", "0.7000", "0.6000", "0.5000", "0.9000", "50"]
-    assert t[runs[1].name][2:] == ["1.0000", "1.0000", "99"] + ["—"] * 6
-    assert t[ref.name][2:] == ["—", "—", "—", "0.8000", "0.7000", "0.6000", "0.5000", "0.9000", "50"]
+    # as rodadas falsas não têm "gpu" no config.yaml: maquina = "—"
+    assert t[runs[0].name][2:] == ["1.0000", "1.0000", "99", "0.8000", "0.7000", "0.6000", "0.5000", "0.9000", "50",
+                                   "—"]
+    assert t[runs[1].name][2:] == ["1.0000", "1.0000", "99"] + ["—"] * 6 + ["—"]
+    assert t[ref.name][2:] == ["—", "—", "—", "0.8000", "0.7000", "0.6000", "0.5000", "0.9000", "50", "—"]
     assert list(t) == [r.name for r in [*runs, ref]]  # ordem dos argumentos
+
+
+def test_table_machine_column_from_config(tmp_path, monkeypatch, capsys):
+    """A coluna maquina vem de ``gpu`` no config.yaml da rodada; sem o campo (rodadas antigas), "—"."""
+    mod = _load_script()
+    new, old = _fake_runs(tmp_path, ["p_mamba", "b3_mean"])
+    (new / "config.yaml").write_text(yaml.safe_dump({"model": {"name": "p_mamba"}, "aoi": "extrema",
+                                                     "gpu": "NVIDIA GeForce RTX 5050"}), encoding="utf-8")
+    cfg = tmp_path / "data.yaml"
+    cfg.write_text(yaml.safe_dump({"paths": {"tables": str(tmp_path / "tables")}}), encoding="utf-8")
+
+    def fake_eval(run_dir, data_cfg, split, aoi=None):
+        return {"pixel": {"all": {"bal_acc": 0.5, "f1_forest": 0.5, "n": 1}, "by_year": {}}, "gold": "not_interpreted"}
+
+    monkeypatch.setattr(mod, "evaluate_run", fake_eval)
+    assert mod.main(["--config", str(cfg), "--split", "test", "--table", "t", "--run", str(new), "--run", str(old)]) == 0
+    capsys.readouterr()
+    t = _cells((tmp_path / "tables" / "t.md").read_text(encoding="utf-8"))
+    assert t[new.name][-1] == "NVIDIA GeForce RTX 5050"
+    assert t[old.name][-1] == "—"
 
 
 def _eval_json(run, split="test", gold="not_interpreted"):
