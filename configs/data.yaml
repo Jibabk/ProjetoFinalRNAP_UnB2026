@@ -66,6 +66,7 @@ dem:
 
 app:
   sicar_dir: data/raw/sicar
+  units_file: data/vector/app_units.gpkg  # F5: uma linha por imóvel do CAR, recortada às Posses
   # Filtro de temas da camada de APP do SICAR (decisão do aluno, 2026-12-01): ficam só as feições
   # cujo nom_tema contém o texto abaixo (sem acentos nem maiúsculas): 14 temas, inclusive as APPs de topo de morro, declividade > 45° e veredas; saem só os 3 temas curtos "Vereda", "Área de topo de morro" e "Área de declividade maior que 45 graus".
   sicar_tema_field: nom_tema

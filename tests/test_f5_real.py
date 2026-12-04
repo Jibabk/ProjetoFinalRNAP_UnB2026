@@ -39,3 +39,17 @@ def test_f3_checkpoint_reproduces_pred():
     assert yhat.shape == saved.shape
     ndiff = int((yhat != saved).sum())
     assert ndiff == 0, f"{ndiff} of {saved.size} pixel-years differ for {rid}"
+
+
+def test_units_union_matches_dissolved_app():
+    """A união das unidades de APP coincide (< 1 %) com `app.gpkg` recortado às Posses."""
+    import geopandas as gpd
+
+    vec = repo_path(dcfg["paths"]["vector"])
+    units = gpd.read_file(repo_path(dcfg["app"]["units_file"]))
+    app = gpd.read_file(vec / "app.gpkg")
+    posses = gpd.read_file(vec / "posses.gpkg")
+    union_area = units.geometry.union_all().area
+    ref_area = app.geometry.union_all().intersection(posses.geometry.union_all()).area
+    rel = abs(union_area - ref_area) / ref_area
+    assert rel < 0.01, f"union {union_area / 1e4:.2f} ha vs dissolved {ref_area / 1e4:.2f} ha (rel diff {rel:.4%})"

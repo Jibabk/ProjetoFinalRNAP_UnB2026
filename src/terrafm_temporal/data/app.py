@@ -277,3 +277,57 @@ def load_sicar_app(
         raise ValueError(f"APP layer has no area inside Extrema ({len(sources)} source layer(s) in {sicar_dir})")
     geom = MultiPolygon(_polygon_parts([unary_union(polys)]))
     return GeoDataFrame({"area_ha": [geom.area / 1e4]}, geometry=[geom], crs=extrema.crs)
+
+
+def load_sicar_app_units(
+    sicar_dir: Path,
+    clip: GeoDataFrame,
+    tema_field: str | None = None,
+    tema_contains: str | None = None,
+    id_field: str = "cod_imovel",
+) -> GeoDataFrame:
+    """Unidades de APP por imóvel do CAR, recortadas a ``clip`` e no CRS de ``clip`` (F5, PLANO §4.3).
+
+    Usa as mesmas fontes e o mesmo filtro de tema de ``load_sicar_app``. As feições são reparadas
+    por ``_polygon_parts``, unidas por ``id_field`` e recortadas à união de ``clip``. Devolve uma linha
+    por imóvel, com ``cod_imovel``, ``area_ha`` e ``geometry``; unidade vazia após o recorte é descartada.
+    Duas unidades podem se sobrepor (imóveis do CAR se sobrepõem); a função não resolve isso.
+    """
+    sicar_dir = Path(sicar_dir)
+    filtering = tema_field is not None and tema_contains is not None
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        sources = _app_sources(sicar_dir, Path(tmp)) if sicar_dir.exists() else []
+        if not sources:
+            raise FileNotFoundError(f"no APP layer in SICAR package {sicar_dir}")
+        layers = []
+        for path, layer in sources:
+            g = gpd.read_file(path, layer=layer) if layer is not None else gpd.read_file(path)
+            origin = f"{path.name}:{layer}" if layer else path.name
+            if id_field not in g.columns:
+                raise ValueError(f"APP layer {origin} has no id field {id_field!r} (columns: {list(g.columns)})")
+            if filtering:
+                g = _filter_tema(g, tema_field, tema_contains, origin)
+            g = g.set_crs(_SICAR_CRS) if g.crs is None else g
+            layers.append(g[[id_field, "geometry"]].to_crs(clip.crs))
+    if filtering and sum(len(g) for g in layers) == 0:
+        raise ValueError(
+            f"no feature in APP layer(s) of {sicar_dir} has {tema_field} containing {tema_contains!r}"
+        )
+
+    region = unary_union(_polygon_parts([clip.geometry.union_all()]))
+    by_id: dict[str, list[Polygon]] = {}
+    for g in layers:
+        for cod, geom in zip(g[id_field], g.geometry.values):
+            if cod is None or cod != cod:  # imóvel sem código não vira unidade
+                continue
+            by_id.setdefault(str(cod), []).extend(_polygon_parts([geom]))
+    rows = []
+    for cod in sorted(by_id):
+        polys = _polygon_parts([unary_union(by_id[cod]).intersection(region)])
+        if polys:
+            geom = MultiPolygon(_polygon_parts([unary_union(polys)]))
+            rows.append((cod, geom.area / 1e4, geom))
+    return GeoDataFrame(
+        {"cod_imovel": [r[0] for r in rows], "area_ha": [r[1] for r in rows]},
+        geometry=[r[2] for r in rows], crs=clip.crs,
+    )
