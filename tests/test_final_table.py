@@ -95,3 +95,12 @@ def test_final_table_fails_without_eval(tmp_path):
 def test_final_table_rejects_malformed_group(tmp_path):
     with pytest.raises(SystemExit):
         _script().main(_cfg(tmp_path) + ["--group", "sem-igual"])
+
+
+def test_final_table_rejects_mixed_models_in_group(tmp_path):
+    a = _run(tmp_path, "20260101-0000_p", "p_mamba", 0.9, 0.8)
+    b = _run(tmp_path, "20260101-0001_b3", "b3_mean", 0.9, 0.8)
+    with pytest.raises(SystemExit) as e:
+        _script().main(_cfg(tmp_path) + ["--group", f"P={a},{b}"])
+    assert "mixes models" in str(e.value)
+    assert "p_mamba" in str(e.value) and "b3_mean" in str(e.value)

@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             runs.append({"cfg": cfg, "m": res["pixel"]["all"], "gold": gold})
             gpus.add(cfg.get("gpu"))
         if len({r["cfg"]["model"]["name"] for r in runs}) > 1:
-            raise SystemExit(f"group {name!r} mixes models: {sorted({r[cfg][model][name] for r in runs})}")
+            raise SystemExit(f"group {name!r} mixes models: {sorted({r['cfg']['model']['name'] for r in runs})}")
         loaded.append((name, runs))
     if len(gpus) > 1:
         raise SystemExit(f"runs come from different gpu values: {sorted(map(str, gpus))}")
