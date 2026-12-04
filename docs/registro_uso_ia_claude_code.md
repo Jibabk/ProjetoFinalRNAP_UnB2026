@@ -565,3 +565,21 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Limitações/erros:
   - as colunas de referência continuam "—" até o CSV cego ser interpretado e juntado; depois, `07_evaluate.py --gold` com `--from-eval` em todas as rodadas;
   - o `eval_*.json` da Ref grava bal_acc = f1 = 1,0 por construção (rótulo contra ele mesmo); a tabela mostra "—", e esses valores não devem ser citados.
+
+### [2026-12-04] Segunda máquina ativa: RTX 5050 em WSL2 com torch cu130
+- Etapa: ambiente
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: continuar o desenvolvimento numa nova máquina (RTX 5050 de 8 GB) mantendo a máquina da GTX 1650 também ativa; cada tabela declara a máquina; registrar a GPU e a build do torch em cada rodada; copiar `data/` e `outputs/runs/` em vez de recalcular.
+- O que a IA fez:
+  - diagnosticou que, nesta máquina, o Windows nativo não serve (o Smart App Control bloqueia o `python.exe` do conda-forge, código 0xC0E90002) e que a build `torch 2.14.1+cu126` não roda na RTX 5050 (sm_120, "no kernel image");
+  - no WSL2 (Ubuntu 24.04), instalou o Miniconda, deixou só o canal conda-forge e criou o env `rnap` a partir do novo `environment-cu130.yml` (`torch 2.14.1+cu130`, `TORCH_DISABLE_NATIVE_JIT=1` no próprio env, porque sem compilador C os kernels Triton do PyTorch falham no backward);
+  - registrou a decisão na §0 e na §2 de `docs/PLANO_IMPLEMENTACAO.md` e atualizou a seção Ambiente do `CLAUDE.md`, com as duas máquinas ativas e as regras de convivência;
+  - `tests/test_environment.py` passou a aceitar as builds `cu126` e `cu130` e a conferir a arquitetura da GPU instalada;
+  - `utils.env_info()` grava `torch_version`, `gpu` e `os` no `config.yaml` de cada rodada (`make_run_dir`), com teste em `tests/test_probe.py` (escrito antes, visto falhar e depois passar).
+- Resultado: no WSL, `pytest -m "not network"` passa em tudo fora dos arquivos `*_real` (320 passaram, 10 pulados); as 16 falhas restantes estão todas em `*_real` e vêm da falta de `data/` e `outputs/runs/` nesta máquina.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - os testes no WSL rodaram sobre a árvore do Windows (`/mnt/c`, `PYTHONPATH=src`), sem o pacote editável; falta rodar a suíte no clone do GitHub dentro do WSL, com os dados copiados;
+  - falta rodar a suíte na GTX 1650 depois do merge, para confirmar a `cu126`;
+  - as rodadas de F3 e F4 já feitas não têm `torch_version`, `gpu` e `os` no `config.yaml` (todas vieram da GTX 1650 com `cu126`);
+  - o `TORCH_DISABLE_NATIVE_JIT=1` muda quais kernels rodam no Linux; o efeito disso nos números não foi medido.
