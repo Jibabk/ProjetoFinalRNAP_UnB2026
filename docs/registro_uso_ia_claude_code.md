@@ -565,3 +565,19 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Limitações/erros:
   - as colunas de referência continuam "—" até o CSV cego ser interpretado e juntado; depois, `07_evaluate.py --gold` com `--from-eval` em todas as rodadas;
   - o `eval_*.json` da Ref grava bal_acc = f1 = 1,0 por construção (rótulo contra ele mesmo); a tabela mostra "—", e esses valores não devem ser citados.
+
+### [2026-12-03] Planejamento da F5 (análise)
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: planejar a F5 do §7 (A1, A3, sementes, indicador por APP, figuras); perguntou também o que falta para concluir o projeto depois da F5; ao fim, pediu um prompt para executar o plano numa nova conversa.
+- O que a IA fez:
+  - conferiu, só lendo, o código da cabeça temporal, do dataset, da predição e do pós-processamento, a camada `data/vector/app.gpkg` (um único MultiPolygon dissolvido, 152,7 ha nas Posses) e o SICAR bruto (299 feições de 72 imóveis nas Posses, com `cod_imovel`);
+  - perguntou ao aluno quatro decisões: APP = imóvel do CAR; referência de F_j = MapBiomas 2025; A1 "sem data" sem sen/cos e sem embedding do ano; sementes 2027 e 2028 para P e B3;
+  - escreveu `docs/superpowers/plans/2026-12-03-f5-analise.md` (9 tarefas) e o ajustou após a revisão do advisor (rodadas da F3/F4 só lidas; aceite que reproduz a predição do P da F3; árvore limpa durante as avaliações);
+  - conferiu que os 12 recortes de `test` cobrem as Posses (0,0 ha descoberto) e gravou `outputs/manifests/f3_f4_runs_sha256.json` (SHA-256 de 22 arquivos das 6 rodadas da F3/F4);
+  - gerou o prompt de execução da F5 para uma nova conversa.
+- Resultado: plano da F5 pronto, ainda sem commit e sem branch; nenhum código, treino nem resultado novo.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - os tempos de GPU (~6–7 h para 7 treinos) são estimativas a partir dos logs da F3, não medições;
+  - cinco interpretações do plano (doy nominal de `date`, `doy` nominal nos tokens sem dado na A3, `min_px` = 10, figuras com o P de semente 2026, k = 3 como contagem de pixels) não foram perguntadas uma a uma; valem pela aprovação do plano.
