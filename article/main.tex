@@ -1,0 +1,238 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{icomma}
+\usepackage[round,semicolon]{natbib}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+% Marcador de pendências: tudo em vermelho deve ser preenchido/removido antes da entrega.
+\newcommand{\pendente}[1]{\textcolor{red}{[#1]}}
+% Citações no formato ABNT (AUTOR, ano), conforme o enunciado do projeto.
+\setlength{\bibsep}{3pt}
+
+\begin{document}
+
+\title{TerraFM-Temporal: Modelagem Temporal sobre um Modelo de Fundação Multissensor para Fiscalizar a Restauração de APPs no Programa Produtor de Água}
+
+\author{\IEEEauthorblockN{Jean Bueno Karia}
+\IEEEauthorblockA{\textit{Matrícula: 211055290} \quad \textit{Turma: \pendente{turma}} \\
+\textit{Redes Neurais e Aprendizado Profundo, 2026/2 --- Prof. Díbio}\\
+\textit{Departamento de Ciência da Computação (CiC)} \\
+\textit{Universidade de Brasília (UnB)}\\
+Brasília, Brasil \\
+211055290@aluno.unb.br}
+}
+
+\maketitle
+
+\begin{abstract}
+\pendente{rascunho}
+\end{abstract}
+
+\begin{IEEEkeywords}
+\pendente{rascunho}
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introdução}\label{sec:introducao}
+
+\pendente{rascunho}
+
+% =====================================================================
+\section{Trabalhos Relacionados}\label{sec:relacionados}
+
+\pendente{rascunho}
+
+% =====================================================================
+\section{Área, Dados e Rótulos}\label{sec:dados}
+
+\pendente{rascunho}
+
+% =====================================================================
+\section{Método}\label{sec:metodo}
+
+\pendente{rascunho}
+
+% Figura do pipeline, adaptada da Fig. 1 do roteiro (docs/roteiro/roteiro_projeto2_completo.tex).
+% Fatos conferidos em 2026-12-06:
+% - só S2 L2A do BDC, coleção S2-16D-2, composições de 16 dias, 2017-2025: CLAUDE.md ("Fatos técnicos", BDC)
+%   e plano F6, Interpretação "Reaproveitamento do roteiro";
+% - tokens 14x14x768 pré-calculados: docs/PLANO_IMPLEMENTACAO.md §4.1 (196x768, data/tokens/<recorte_id>.zarr);
+% - Mamba de camada única + dia real da aquisição + máscara de passos válidos: PLANO §4.2, itens 2-4;
+% - decodificador convolucional com 14 atributos anuais (12 bandas, NDVI, NBR): PLANO §4.2, decisões de
+%   2026-12-02 (F3), "Atributos anuais" e "Decodificador" (3 x Conv3x3 + BN + ReLU, Conv1x1 -> 1 logit),
+%   e src/terrafm_temporal/models/decoder.py (n_feat = 14);
+% - supervisão só pelo MapBiomas Coleção 11 (floresta = classe 3): CLAUDE.md ("MapBiomas Coleção 11");
+% - L-TAE fora do bloco principal (aparece só como P-LTAE nos experimentos): plano F6, Interpretação.
+% As referências às equações do roteiro (eq:inicio, eq:conformidade) saíram dos nós porque o esqueleto
+% ainda não tem as equações; recoloque-as quando a Seção de Método for escrita.
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=4mm and 5mm,
+  bloco/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=11mm, text width=27mm, fill=white},
+  novo/.style={bloco, fill=orange!15, draw=orange!70!black, thick},
+  base/.style={bloco, fill=blue!8, draw=blue!60!black},
+  seta/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[bloco] (dados) {Séries Sentinel-2 L2A\\(BDC S2-16D-2, 16 dias)\\2017--2025, recortes 224$\times$224};
+\node[base, right=of dados] (fm) {\textbf{TerraFM-B congelado}\\aplicado a cada data\\(ICLR 2026)};
+\node[bloco, right=of fm] (tok) {\textit{Tokens} por data\\$14\times14\times768$\\(pré-calculados)};
+\node[novo, right=of tok] (temp) {\textbf{Cabeça temporal}\\Mamba de camada única\\+ dia real $\tau_t$ + máscara $m_t$};
+\node[novo, right=of temp] (dec) {\textbf{Decodificador}\\convolucional + 14 atributos\\anuais a 10~m};
+\node[bloco, below=7mm of dec] (mapa) {Mapa anual\\floresta / não floresta\\$\hat{y}_{p,a}$, $a=1..Y$};
+\node[novo, left=of mapa] (pos) {\textbf{Pós-processamento}\\ano de início $a^{*}_p$\\e idade};
+\node[novo, left=of pos] (app) {\textbf{Agregação por APP}\\fração $F_j$\\alerta se $F_j<\lambda$};
+\node[bloco, left=of app] (rot) {Rótulos anuais\\MapBiomas Coleção 11\\(floresta)};
+\draw[seta] (dados) -- (fm);
+\draw[seta] (fm) -- (tok);
+\draw[seta] (tok) -- (temp);
+\draw[seta] (temp) -- (dec);
+\draw[seta] (dec) -- (mapa);
+\draw[seta] (mapa) -- (pos);
+\draw[seta] (pos) -- (app);
+\draw[seta, dashed] (rot.north) |- ([yshift=-3mm]temp.south) -- (temp.south);
+\end{tikzpicture}
+\caption{Visão geral do TerraFM-Temporal. Em azul, o componente reutilizado do artigo-base. Em laranja, as contribuições deste trabalho. A linha tracejada indica a supervisão usada no treino da cabeça temporal e do decodificador.}
+\label{fig:pipeline}
+\end{figure*}
+
+% =====================================================================
+\section{Experimentos}\label{sec:experimentos}
+
+\pendente{rascunho}
+
+% =====================================================================
+\section{Resultados}\label{sec:resultados}
+
+\pendente{rascunho}
+
+\input{tables/final_test}
+
+\input{tables/ablations_test}
+
+\input{tables/app}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_maps_2025.png}
+\caption{Mapa de floresta de 2025 previsto por P (à esquerda) e rótulo do MapBiomas no mesmo ano (à direita), com o contorno da sub-bacia do Ribeirão das Posses. \pendente{máquina e semente do modelo usado na figura}}
+\label{fig:maps_2025}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_onset.png}
+\caption{Ano de início da regeneração previsto por P, com o contorno da sub-bacia do Ribeirão das Posses. \pendente{valor de $k$ usado na figura, máquina e semente}}
+\label{fig:onset}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_app_indicator.png}
+\caption{Fração de floresta $F_j$ por imóvel (APP) prevista por P na sub-bacia do Ribeirão das Posses; o contorno vermelho marca os alertas ($F_j<\lambda$). \pendente{ano de referência, valor de $\lambda$, máquina e semente}}
+\label{fig:app_indicator}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_trajectories.png}
+\caption{Trajetórias anuais de pixels selecionados: mediana anual do NDVI, previsão de floresta de P e rótulo do MapBiomas; a linha tracejada marca o ano de início previsto. \pendente{critério de escolha dos pixels, valor de $k$, máquina e semente}}
+\label{fig:trajectories}
+\end{figure*}
+
+% =====================================================================
+\section{Discussão e Limitações}\label{sec:discussao}
+
+\pendente{rascunho}
+
+% =====================================================================
+\section{Conclusão}\label{sec:conclusao}
+
+\pendente{rascunho}
+
+% =====================================================================
+\section*{Uso de Ferramentas de Inteligência Artificial}\label{sec:uso_ia}
+
+\pendente{rascunho}
+
+% =====================================================================
+\renewcommand{\refname}{Referências}
+\begin{thebibliography}{99}
+\footnotesize
+
+\bibitem[ANA(2018)]{ana2018} AGÊNCIA NACIONAL DE ÁGUAS E SANEAMENTO BÁSICO (ANA). \textbf{Programa Produtor de Água}: nota informativa. Brasília: ANA, 2018. Disponível em: \url{https://www.gov.br/ana/pt-br/todos-os-documentos-do-portal/documentos-sip/produtor-de-agua/documentos-relacionados/1-nota-informativa-programa-produtor-de-agua.pdf}. Acesso em: 4 nov. 2026.
+
+\bibitem[BAUDCHON et~al.(2026)]{baudchon2026selvabox} BAUDCHON, H. \textit{et al}. SelvaBox: a high-resolution dataset for tropical tree crown detection. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=GH7z1RURL6}. Acesso em: 4 nov. 2026.
+
+\bibitem[BRASIL(2012)]{brasil2012} BRASIL. Lei nº 12.651, de 25 de maio de 2012. Dispõe sobre a proteção da vegetação nativa. \textbf{Diário Oficial da União}, Brasília, DF, 2012.
+
+\bibitem[CARON et~al.(2021)]{caron2021} CARON, M. \textit{et al}. Emerging properties in self-supervised vision transformers. In: IEEE/CVF INTERNATIONAL CONFERENCE ON COMPUTER VISION (ICCV), 2021. \textbf{Proceedings} [...]. [\textit{S.~l.}]: IEEE, 2021. p.~9650--9660.
+
+\bibitem[COMITÊS PCJ({[s.d.]})]{pcj_conservador} COMITÊS PCJ. \textbf{Programa Conservador das Águas}: Extrema-MG. [\textit{S.~l.}], [s.d.]. Disponível em: \url{https://www.comitespcj.org.br/images/Download/Programa-Conservador-Aguas_Extrema-MG.pdf}. Acesso em: 4 nov. 2026.
+
+\bibitem[DANISH et~al.(2026)]{danish2026terrafm} DANISH, M. S.; MUNIR, M. A.; SHAH, S. R. A.; KHAN, M. H.; ANWER, R. M.; LAAKSONEN, J.; KHAN, F. S.; KHAN, S. TerraFM: a scalable foundation model for unified multisensor Earth observation. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=cBxuzdUDNx}. Código: \url{https://github.com/mbzuai-oryx/TerraFM}. Acesso em: 4 nov. 2026.
+
+\bibitem[DOSOVITSKIY et~al.(2021)]{dosovitskiy2021} DOSOVITSKIY, A. \textit{et al}. An image is worth 16x16 words: transformers for image recognition at scale. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 9., 2021. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2021.
+
+\bibitem[DRUSCH et~al.(2012)]{drusch2012} DRUSCH, M. \textit{et al}. Sentinel-2: ESA's optical high-resolution mission for GMES operational services. \textbf{Remote Sensing of Environment}, v.~120, p.~25--36, 2012.
+
+% Fonte: https://api.crossref.org/works/10.3390/rs12244033 (via https://doi.org/10.3390/rs12244033 -> https://www.mdpi.com/2072-4292/12/24/4033); acesso 2026-12-06. A página da MDPI respondeu 403; os dados vêm do registro Crossref do DOI.
+\bibitem[FERREIRA et~al.(2020)]{ferreira2020bdc} FERREIRA, K. R. \textit{et al}. Earth observation data cubes for Brazil: requirements, methodology and products. \textbf{Remote Sensing}, v.~12, n.~24, art. 4033, 2020. DOI: 10.3390/rs12244033.
+
+\bibitem[GARNOT; LANDRIEU(2020)]{garnot2020ltae} GARNOT, V. S. F.; LANDRIEU, L. Lightweight temporal self-attention for classifying satellite images time series. In: ADVANCED ANALYTICS AND LEARNING ON TEMPORAL DATA (AALTD), 2020. \textbf{Lecture Notes in Computer Science}. Cham: Springer, 2020. DOI: 10.1007/978-3-030-65742-0\_12.
+
+\bibitem[GU; DAO(2023)]{gu2023mamba} GU, A.; DAO, T. Mamba: linear-time sequence modeling with selective state spaces. \textbf{arXiv}, 2312.00752, 2023.
+
+\bibitem[JUNG; KIM(2026)]{jung2026mambasl} JUNG, Y.-M.; KIM, L. MambaSL: exploring single-layer Mamba for time series classification. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://iclr.cc/virtual/2026/poster/10008907}. Acesso em: 4 nov. 2026.
+
+\bibitem[KENNEDY; YANG; COHEN(2010)]{kennedy2010} KENNEDY, R. E.; YANG, Z.; COHEN, W. B. Detecting trends in forest disturbance and recovery using yearly Landsat time series: 1. LandTrendr --- Temporal segmentation algorithms. \textbf{Remote Sensing of Environment}, v.~114, n.~12, p.~2897--2910, 2010.
+
+\bibitem[MILLER; PELLETIER; WEBB(2024)]{miller2024} MILLER, L.; PELLETIER, C.; WEBB, G. I. Deep learning for satellite image time-series analysis: a review. \textbf{IEEE Geoscience and Remote Sensing Magazine}, 2024. DOI: 10.1109/MGRS.2024.3393010.
+
+\bibitem[OLOFSSON et~al.(2014)]{olofsson2014} OLOFSSON, P. \textit{et al}. Good practices for estimating area and assessing accuracy of land change. \textbf{Remote Sensing of Environment}, v.~148, p.~42--57, 2014.
+
+\bibitem[PASQUARELLA et~al.(2022)]{pasquarella2022} PASQUARELLA, V. J. \textit{et al}. Demystifying LandTrendr and CCDC temporal segmentation. \textbf{International Journal of Applied Earth Observation and Geoinformation}, art. 102806, 2022. DOI: 10.1016/j.jag.2022.102806.
+
+\bibitem[PELLETIER; WEBB; PETITJEAN(2019)]{pelletier2019} PELLETIER, C.; WEBB, G. I.; PETITJEAN, F. Temporal convolutional neural network for the classification of satellite image time series. \textbf{Remote Sensing}, v.~11, n.~5, art. 523, 2019.
+
+\bibitem[RUGGIERO(2019)]{ruggiero2019} RUGGIERO, P. G. C. \textbf{Impacts of conservation policies and electoral cycles on protected areas and forest cover in the Brazilian Atlantic Forest}. 2019. Tese (Doutorado) --- Instituto de Biociências, Universidade de São Paulo, São Paulo, 2019. DOI: 10.11606/T.41.2019.tde-13122018-104400.
+
+\bibitem[SILVA et~al.(2020)]{silva2020} SILVA, C. H. L. \textit{et al}. Benchmark maps of 33 years of secondary forest age for Brazil. \textbf{Scientific Data}, v.~7, 2020. DOI: 10.1038/s41597-020-00600-4.
+
+\bibitem[SILVA FILHO et~al.(2024)]{silvafilho2024} SILVA FILHO, P. F. F. \textit{et al}. Mapping the Brazilian savanna's natural vegetation: a SAR-optical uncertainty-aware deep learning approach. \textbf{ISPRS Journal of Photogrammetry and Remote Sensing}, 2024. DOI: 10.1016/j.isprsjprs.2024.09.019.
+
+\bibitem[SIMÕES et~al.(2021)]{simoes2021} SIMÕES, R. \textit{et al}. Satellite image time series analysis for big Earth observation data. \textbf{Remote Sensing}, v.~13, n.~13, art. 2428, 2021.
+
+% Fonte: https://www.car.gov.br/ (título da página); https://www.gov.br/car/pt-br/assuntos/o-que-e-o-sicar ; https://www.gov.br/governodigital/pt-br/infraestrutura-nacional-de-dados/territoriais/bases-e-sistemas/sicar ; https://www.gov.br/gestao/pt-br/assuntos/noticias/2026/dezembro/sicar-federal-amplia-abrangencia-com-a-integracao-do-acre-de-rondonia-e-da-bahia ; acesso 2026-12-06.
+\bibitem[SICAR(s.d.)]{sicar} SISTEMA NACIONAL DE CADASTRO AMBIENTAL RURAL (SICAR). \textbf{Sicar -- Sistema Nacional de Cadastro Ambiental Rural}. \pendente{órgão responsável (nenhuma página lida o nomeia como gestor) e URL exata da consulta pública/downloads de onde os imóveis foram baixados}. Disponível em: \url{https://www.car.gov.br/}. Acesso em: 6 dez. 2026.
+
+\bibitem[SOUZA JR. et~al.(2020)]{souza2020} SOUZA JR., C. M. \textit{et al}. Reconstructing three decades of land use and land cover changes in Brazilian biomes with Landsat archive and Earth Engine. \textbf{Remote Sensing}, v.~12, n.~17, art. 2735, 2020.
+
+\bibitem[SPINNATO; LANDI(2026)]{spinnato2026pyrregular} SPINNATO, F.; LANDI, C. PYRREGULAR: a unified framework for irregular time series, with classification benchmarks. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=qetBM8nLkf}. Acesso em: 4 nov. 2026.
+
+\bibitem[TORRES et~al.(2012)]{torres2012} TORRES, R. \textit{et al}. GMES Sentinel-1 mission. \textbf{Remote Sensing of Environment}, v.~120, p.~9--24, 2012.
+
+\bibitem[TOTO et~al.(2025)]{toto2025} TOTO, R. \textit{et al}. Evidence on scaling forest restoration from the Atlantic Forest Restoration Pact in Brazil. \textbf{Nature Communications}, v.~16, 2025. DOI: 10.1038/s41467-025-59194-3.
+
+\bibitem[VIANI et~al.(2019)]{viani2019} VIANI, R. A. G. \textit{et al}. Lessons learned from the Water Producer Project in the Atlantic Forest, Brazil. \textbf{Forests}, v.~10, n.~11, art. 1031, 2019.
+
+\bibitem[WERNER et~al.(2024)]{werner2024} WERNER, J. P. S. \textit{et al}. Mapping integrated crop--livestock systems using fused Sentinel-2 and PlanetScope time series and deep learning. \textbf{Remote Sensing}, v.~16, n.~8, art. 1421, 2024.
+
+\bibitem[ZHANG et~al.(2023)]{zhang2023} ZHANG, S. \textit{et al}. Mapping the age of subtropical secondary forest using dense Landsat time series data: an ensemble model. \textbf{Remote Sensing}, v.~15, n.~8, art. 2067, 2023.
+
+\bibitem[ZHU; WOODCOCK(2014)]{zhu2014} ZHU, Z.; WOODCOCK, C. E. Continuous change detection and classification of land cover using all available Landsat data. \textbf{Remote Sensing of Environment}, v.~144, p.~152--171, 2014.
+
+\end{thebibliography}
+
+\end{document}
