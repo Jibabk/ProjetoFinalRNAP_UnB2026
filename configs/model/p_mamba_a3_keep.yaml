@@ -1,0 +1,11 @@
+# Modelo P, ablacao A3 (mantem todos os passos): PLANO 4.6.
+name: p_mamba_a3_keep
+head: mamba
+d: 128
+d_state: 16
+n_heads: 8
+kernel: 5
+decoder:
+  hidden: 64
+  n_layers: 3
+mask_mode: keep

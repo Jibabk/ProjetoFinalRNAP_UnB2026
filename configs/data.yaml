@@ -14,6 +14,7 @@ paths:
   pixel_samples: data/pixel_samples          # amostras por pixel de B2 (F4)
   pixel_samples_mini: data/pixel_samples_mini
   tables: outputs/tables          # tabelas de resultado (não versionado)
+  figures: outputs/figures        # figuras do artigo (não versionado)
   labels: data/labels/mapbiomas_c11
   splits: data/splits/recortes.csv
   gold: data/gold/pontos_referencia.csv
@@ -66,6 +67,7 @@ dem:
 
 app:
   sicar_dir: data/raw/sicar
+  units_file: data/vector/app_units.gpkg  # F5: uma linha por imóvel do CAR, recortada às Posses
   # Filtro de temas da camada de APP do SICAR (decisão do aluno, 2026-12-01): ficam só as feições
   # cujo nom_tema contém o texto abaixo (sem acentos nem maiúsculas): 14 temas, inclusive as APPs de topo de morro, declividade > 45° e veredas; saem só os 3 temas curtos "Vereda", "Área de topo de morro" e "Área de declividade maior que 45 graus".
   sicar_tema_field: nom_tema

@@ -5,6 +5,9 @@ e divide os recortes de Extrema em treino, validação e teste. Grava ``posses.g
 ``test_zone.gpkg`` e ``extrema.gpkg`` em ``paths.vector`` e a tabela de recortes em ``paths.splits``.
 Saída: ``POSSES area_ha=... bbox=...`` e ``SPLIT train=... val=... test=...``.
 
+``--step app_units`` (F5): agrupa as feições de APP do SICAR (mesmo filtro de tema) por ``cod_imovel``, recorta às Posses
+(``posses.gpkg``) e grava ``app.units_file``, uma linha por imóvel. Saída: ``APP_UNITS n=... area_ha=... overlap_ha=...`` e ``DONE``.
+
 ``--step app``: lê a camada de APP do pacote SICAR (``app.sicar_dir``; shapefile ou GPKG, zips aninhados aceitos),
 filtra os temas por ``app.sicar_tema_field``/``app.sicar_tema_contains``, recorta para Extrema, dissolve e grava ``app.gpkg`` em ``paths.vector``. Saída: ``APP area_ha=... source=sicar``.
 """
@@ -14,7 +17,10 @@ import argparse
 
 from rasterio.warp import transform_bounds
 
-from terrafm_temporal.data.app import load_extrema, load_posses, load_sicar_app, test_zone
+import geopandas as gpd
+from shapely.ops import unary_union
+
+from terrafm_temporal.data.app import load_extrema, load_posses, load_sicar_app, load_sicar_app_units, test_zone
 from terrafm_temporal.data.tiling import Grid, assign_splits
 from terrafm_temporal.utils import load_config, repo_path
 
@@ -59,17 +65,37 @@ def step_app(data_cfg: dict, aoi_cfg: dict) -> None:
     print(f"APP area_ha={app.area_ha.iloc[0]:.1f} source=sicar", flush=True)
 
 
+def step_app_units(data_cfg: dict) -> None:
+    app_cfg = data_cfg["app"]
+    posses = gpd.read_file(repo_path(data_cfg["paths"]["vector"]) / "posses.gpkg")
+    units = load_sicar_app_units(
+        repo_path(app_cfg["sicar_dir"]),
+        posses,
+        tema_field=app_cfg.get("sicar_tema_field"),
+        tema_contains=app_cfg.get("sicar_tema_contains"),
+    )
+    out = repo_path(app_cfg["units_file"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    units.to_file(out, driver="GPKG")
+    # área em mais de uma unidade: soma das áreas menos a área da união
+    overlap_ha = float(units.area.sum() - unary_union(units.geometry.values).area) / 1e4
+    print(f"APP_UNITS n={len(units)} area_ha={units.area_ha.sum():.2f} overlap_ha={overlap_ha:.2f}", flush=True)
+    print("DONE", flush=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/data.yaml")
     ap.add_argument("--aoi-config", default="configs/aoi.yaml")
-    ap.add_argument("--step", required=True, choices=["posses", "app"])
+    ap.add_argument("--step", required=True, choices=["posses", "app", "app_units"])
     args = ap.parse_args(argv)
     data_cfg, aoi_cfg = load_config(args.config), load_config(args.aoi_config)
     if args.step == "posses":
         step_posses(data_cfg, aoi_cfg)
     elif args.step == "app":
         step_app(data_cfg, aoi_cfg)
+    elif args.step == "app_units":
+        step_app_units(data_cfg)
     return 0
 
 

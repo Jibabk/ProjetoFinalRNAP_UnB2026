@@ -1,0 +1,10 @@
+# Configuração da análise da F5 (PLANO §4.3, §4.5 e §5). Valores fixos: nenhum é ajustado com o test.
+ref_year: 2025            # ano de F_j e da idade (PLANO §4.3)
+lambdas: [0.5, 0.7, 0.9]  # limiares de alerta F_j < λ (fixos)
+min_px: 10                # pixels válidos mínimos por unidade de APP (0,1 ha)
+onset_k: [2, 3]           # sequência mínima de anos de floresta na sensibilidade do início
+figure_years: [2017, 2021, 2025]
+trajectories:
+  n: 6                    # pixels de APP sorteados para a figura de trajetórias
+  seed: 2026
+figure_run: outputs/runs/20261204-1612_p_mamba   # P semente 2026 (F3); escolhido sem olhar métrica do test

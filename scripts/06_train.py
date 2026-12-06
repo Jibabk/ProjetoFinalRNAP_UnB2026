@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model-config", required=True)
     ap.add_argument("--aoi", required=True, choices=["mini", "extrema"])
     ap.add_argument("--epochs", type=int, default=None)
+    ap.add_argument("--seed", type=int, default=None, help="sobrescreve train.seed do YAML (vale para todos os kinds)")
     args = ap.parse_args(argv)
 
     def show(r: dict) -> None:
@@ -49,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
 
     model_cfg, data_cfg, train_cfg = (load_config(args.model_config), load_config(args.config),
                                       load_config(args.train_config))
+    if args.seed is not None:
+        train_cfg["seed"] = args.seed
     kind = model_cfg.get("kind", "token")
     if kind == "token":
         run = train(model_cfg, data_cfg, train_cfg, args.aoi, epochs=args.epochs, on_epoch=show)

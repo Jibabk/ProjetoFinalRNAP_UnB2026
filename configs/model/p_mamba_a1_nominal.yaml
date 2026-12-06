@@ -1,0 +1,11 @@
+# Modelo P, ablacao A1 (data nominal da composicao): PLANO 4.6.
+name: p_mamba_a1_nominal
+head: mamba
+d: 128
+d_state: 16
+n_heads: 8
+kernel: 5
+decoder:
+  hidden: 64
+  n_layers: 3
+date_mode: nominal

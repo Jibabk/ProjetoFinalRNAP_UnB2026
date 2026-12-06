@@ -52,19 +52,13 @@ def test_model_forward_real_item(cfg_path):
     assert torch.isfinite(logits).all()
 
 
-def _latest_full_run(suffix):
-    """Rodada mais recente de ``*_<suffix>`` que não é de fumaça (lê ``metrics.json``)."""
-    runs_dir = repo_path(dcfg["paths"]["runs"])
-    for d in sorted(runs_dir.glob(f"*_{suffix}"), reverse=True):
-        mfile = d / "metrics.json"
-        if mfile.exists() and not json.loads(mfile.read_text(encoding="utf-8")).get("smoke", False):
-            return d
-    raise AssertionError(f"no non-smoke run for *_{suffix}")
+# Rodadas da F3 citadas nas tabelas f3_p_vs_b3*; fixas para não pegar rodadas posteriores (F5).
+F3_RUNS = {"p_mamba": "20261204-1612_p_mamba", "b3": "20261204-1629_b3"}
 
 
 def test_runs_have_required_files():
     for suffix in ("p_mamba", "b3"):
-        d = _latest_full_run(suffix)
+        d = repo_path(dcfg["paths"]["runs"]) / F3_RUNS[suffix]
         for name in ("config.yaml", "metrics.json", "train_log.csv", "model.pth", "eval_test.json"):
             assert (d / name).exists(), f"{d.name}/{name}"
 
@@ -80,7 +74,7 @@ def test_table_matches_eval_files(split, table_name):
             rows[cells[0]] = cells
     assert set(rows) == {"p_mamba", "b3"}
     for suffix in ("p_mamba", "b3"):
-        d = _latest_full_run(suffix)
+        d = repo_path(dcfg["paths"]["runs"]) / F3_RUNS[suffix]
         pix = json.loads((d / f"eval_{split}.json").read_text(encoding="utf-8"))["pixel"]["all"]
         _, run, bal, f1, n = rows[suffix][:5]
         assert run == d.name

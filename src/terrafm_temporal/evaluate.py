@@ -251,7 +251,7 @@ def _frac(hits: np.ndarray) -> dict:
     return {"value": float(hits.mean()) if hits.size else 0.0, "n": int(hits.size)}
 
 
-def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int]) -> dict | str:
+def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int], k: int = ONSET_K) -> dict | str:
     """Métricas nos pontos de referência; ``"not_interpreted"`` se nenhuma coluna ``y<ano>`` tem 0 ou 1.
 
     ``points`` vem de ``point_pixels`` (``recorte_id``, ``row``, ``col``, ``estrato`` e ``y<ano>``);
@@ -263,6 +263,9 @@ def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int]) -> dict | 
     - ``onset_exact`` e ``onset_pm1``: só os pontos com todos os anos em {0,1}; a referência é o
       ``onset_year`` da série do ponto. ``pm1`` aceita |diferença| <= 1 quando os dois inícios existem
       e exige igualdade quando um deles é 0 (sem início).
+
+    ``k`` é a sequência mínima do início da referência; o ``onset`` de ``preds`` deve vir do mesmo ``k``
+    (a sensibilidade da F5 recalcula-o; o padrão é o ``ONSET_K`` da avaliação).
     """
     ycols = [f"y{a}" for a in years]
     vals = points[ycols].apply(pd.to_numeric, errors="coerce")
@@ -277,17 +280,17 @@ def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int]) -> dict | 
     ref = np.where(np.isin(ref, (0, 1)), ref, -1).astype(np.int8)  # incerto e vazio viram -1
     pred_ser = np.zeros(ref.shape, dtype=np.int8)
     pred_onset = np.zeros(len(pts), dtype=np.int16)
-    for k, (rid, r, c) in enumerate(zip(pts["recorte_id"], pts["row"], pts["col"])):
+    for i, (rid, r, c) in enumerate(zip(pts["recorte_id"], pts["row"], pts["col"])):
         yhat, onset = cache[rid]
-        pred_ser[k] = yhat[:, r, c]
-        pred_onset[k] = onset[r, c]
+        pred_ser[i] = yhat[:, r, c]
+        pred_onset[i] = onset[r, c]
 
     annual = pixel_metrics(pred_ser, ref)
     gain = (pts["estrato"] == "ganho").to_numpy()
     g = pixel_metrics(pred_ser[gain], ref[gain])
     full = (ref != -1).all(axis=1)  # os 9 anos em {0,1}
     if full.any():
-        ref_onset = onset_year(ref[full].T.astype(bool), list(years), k=ONSET_K)  # [P']
+        ref_onset = onset_year(ref[full].T.astype(bool), list(years), k=k)  # [P']
         po = pred_onset[full]
         exact = ref_onset == po
         pm1 = np.where((ref_onset > 0) & (po > 0), np.abs(ref_onset.astype(int) - po.astype(int)) <= 1, exact)
