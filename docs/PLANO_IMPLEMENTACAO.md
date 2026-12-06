@@ -172,6 +172,7 @@ Para cada posição de token (14×14 por recorte):
 - **Máscara comum:** F_j é a fração de pixels preditos floresta em 2025 entre os pixels da unidade com rótulo do MapBiomas ≠ −1 em 2025; a mesma máscara vale para todos os modelos e para a referência.
 - **Mínimo de pixels:** uma unidade entra nas métricas com pelo menos `min_px` = 10 pixels válidos (0,1 ha); as excluídas são contadas e justificadas no `metrics.json`.
 - **λ e k:** λ ∈ {0,5; 0,7; 0,9} são fixos e não são ajustados; a sensibilidade do ano de início usa k = 2 e k = 3 sobre o `yhat` de `pred_test/`.
+- **Janela de `onset_year` com k = 3:** pela regra de `postprocess.py`, o ano `a` só conta se houver `k` anos de floresta a partir dele dentro da série 2017–2025; com k = 3 o último início possível é 2023, então a coluna 2024 de k = 3 na tabela de sensibilidade é zero por construção, e os totais por k não são comparáveis diretamente.
 
 ### 4.4 Baselines (alinhadas à pergunta de pesquisa do roteiro)
 | Id | Método | Para quê |
