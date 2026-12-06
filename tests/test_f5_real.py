@@ -68,3 +68,112 @@ def test_variants_forward_real_item(name):
         logits = model(batch)
     assert tuple(logits.shape) == (1, 9, 224, 224)
     assert bool(torch.isfinite(logits).all())
+
+
+# --- Aceites da F5: rodadas, tabelas e rodadas da F3/F4 intactas -------------------------------------------
+# Pastas exatas: há rodadas de fumaça no mini com o mesmo nome-base.
+
+import hashlib
+import json
+
+F5_NEW = {  # pasta -> semente
+    "20261204-1807_p_mamba_a1_nominal": 2026,
+    "20261204-1822_p_mamba_a1_nodate": 2026,
+    "20261204-1833_p_mamba_a3_keep": 2026,
+    "20261206-1456_p_mamba": 2027,
+    "20261206-1511_p_mamba": 2028,
+    "20261206-1528_b3": 2027,
+    "20261206-1540_b3": 2028,
+}
+F5_GROUPS = {  # grupo da tabela final -> rodadas
+    "p_mamba": ["20261204-1612_p_mamba", "20261206-1456_p_mamba", "20261206-1511_p_mamba"],
+    "b3": ["20261204-1629_b3", "20261206-1528_b3", "20261206-1540_b3"],
+    "p_ltae": ["20261204-1637_p_ltae"],
+    "b2": ["20261204-1653_b2"],
+    "b1": ["20261204-1656_b1"],
+    "ref_mapbiomas": ["20261204-1656_ref_mapbiomas"],
+}
+F5_APP_REPORT = "20261206-1555_app_report"
+F5_ONSET_K = "20261206-1555_onset_k"
+
+
+def _run(name: str) -> Path:
+    return repo_path("outputs/runs") / name
+
+
+def _config(name: str) -> dict:
+    return yaml.safe_load((_run(name) / "config.yaml").read_text(encoding="utf-8"))
+
+
+def _table_rows(fname: str) -> list[list[str]]:
+    lines = (repo_path(dcfg["paths"]["tables"]) / fname).read_text(encoding="utf-8").splitlines()
+    return [[c.strip() for c in ln.strip("|").split("|")]
+            for ln in lines if ln.startswith("|") and not ln.startswith("|---") and not ln.startswith("| modelo")]
+
+
+def test_f5_runs_have_required_files():
+    for name, seed in F5_NEW.items():
+        d = _run(name)
+        for fname in ["config.yaml", "metrics.json", "train_log.csv", "model.pth", "eval_val.json", "eval_test.json"]:
+            assert (d / fname).is_file(), f"{name} lacks {fname}"
+        assert (d / "pred_test").is_dir(), f"{name} lacks pred_test/"
+        cfg = _config(name)
+        assert cfg["seed"] == seed, name
+        assert cfg["git_dirty"] is False, name
+        assert cfg.get("git_commit"), name
+    for name in (F5_APP_REPORT, F5_ONSET_K):
+        d = _run(name)
+        assert (d / "config.yaml").is_file() and (d / "metrics.json").is_file(), name
+        assert _config(name)["git_dirty"] is False, name
+
+
+@pytest.mark.parametrize("split", ["test", "val"])
+def test_f5_final_table_matches_eval_files(split):
+    rows = {r[0]: r for r in _table_rows(f"f5_final_{split}.md")}
+    assert set(rows) == set(F5_GROUPS)
+    for group, names in F5_GROUPS.items():
+        r = rows[group]
+        assert r[1] == str(len(names)), group
+        if group == "ref_mapbiomas":  # a referência é o próprio rótulo: colunas por pixel são "—"
+            assert r[2:4] == ["—", "—"], group
+            continue
+        for col, key in ((2, "bal_acc"), (3, "f1_forest")):
+            vals = [json.loads((_run(n) / f"eval_{split}.json").read_text(encoding="utf-8"))["pixel"]["all"][key]
+                    for n in names]
+            mean = round(float(np.mean(vals)), 4)
+            if len(vals) > 1:
+                expected = f"{mean:.4f} ± {round(float(np.std(vals, ddof=1)), 4):.4f}"
+            else:
+                expected = f"{mean:.4f}"
+            assert r[col] == expected, f"{split} {group} {key}: {r[col]} != {expected}"
+
+
+def test_f5_app_table_matches_metrics():
+    metrics = json.loads((_run(F5_APP_REPORT) / "metrics.json").read_text(encoding="utf-8"))
+    rows = {r[1]: r for r in _table_rows("f5_app.md")}
+    assert set(rows) == set(metrics["runs"])
+    for name, m in metrics["runs"].items():
+        r = rows[name]
+        assert r[0] == name.split("_", 1)[1], name
+        assert r[2] == f"{round(m['mae'], 4):.4f}", name
+        assert r[3] == str(m["n_units"]), name
+        for col, lam in ((4, "0.5"), (5, "0.7"), (6, "0.9")):
+            assert r[col] == f"{round(m['lambdas'][lam]['agree'], 4):.4f}", (name, lam)
+        assert r[7] == str(m["lambdas"]["0.7"]["n_alert_model"]), name
+        assert r[8] == str(m["lambdas"]["0.7"]["n_alert_ref"]), name
+    assert metrics["outside_px"] == 0
+    ref = metrics["runs"]["20261204-1656_ref_mapbiomas"]  # controle: erro 0 por construção
+    assert ref["mae"] == 0.0
+
+
+def test_f3_f4_runs_untouched():
+    """Os arquivos de F3/F4 listados no manifesto têm o mesmo SHA-256 (manifesto somente leitura)."""
+    manifest = json.loads(repo_path("outputs/manifests/f3_f4_runs_sha256.json").read_text(encoding="utf-8"))
+    files = manifest["files"]
+    assert len(files) == 22
+    for rel, sha in files.items():
+        h = hashlib.sha256()
+        with open(repo_path(rel), "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        assert h.hexdigest() == sha, f"{rel} changed"

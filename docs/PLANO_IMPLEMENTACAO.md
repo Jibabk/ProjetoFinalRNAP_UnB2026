@@ -166,6 +166,13 @@ Para cada posição de token (14×14 por recorte):
 - **Idade:** 2025 − a*. As áreas regeneradas antes de 2017 aparecem como "floresta estável", sem idade.
 - **APP:** F_j é a fração de floresta da APP j em 2025. Gera-se um alerta quando F_j < λ, com λ ∈ {0,5; 0,7; 0,9} em análise de sensibilidade.
 
+**Decisões de 2026-12-03 (F5):**
+- **Unidade de APP:** o imóvel do CAR (`cod_imovel`), com as feições do SICAR que passam no filtro de tema da F1, recortadas às Posses; os pixels da unidade são os de centro dentro do polígono. Imóveis podem se sobrepor, e cada um é avaliado com todos os seus pixels.
+- **Referência:** F_j^ref é calculada sobre o rótulo do MapBiomas em 2025 (`ref_year`), com a mesma conta de F_j.
+- **Máscara comum:** F_j é a fração de pixels preditos floresta em 2025 entre os pixels da unidade com rótulo do MapBiomas ≠ −1 em 2025; a mesma máscara vale para todos os modelos e para a referência.
+- **Mínimo de pixels:** uma unidade entra nas métricas com pelo menos `min_px` = 10 pixels válidos (0,1 ha); as excluídas são contadas e justificadas no `metrics.json`.
+- **λ e k:** λ ∈ {0,5; 0,7; 0,9} são fixos e não são ajustados; a sensibilidade do ano de início usa k = 2 e k = 3 sobre o `yhat` de `pred_test/`.
+
 ### 4.4 Baselines (alinhadas à pergunta de pesquisa do roteiro)
 | Id | Método | Para quê |
 |---|---|---|
@@ -200,6 +207,13 @@ Na F3, as métricas por pixel são calculadas contra o MapBiomas (`val` e `test`
   - **E2:** Sentinel-1 RTC (Planetary Computer) com fusão tardia dos tokens S1 e S2;
   - **E3:** frações de rótulos de referência;
   - **E4:** série por aquisição (cenas `S2_L2A`).
+
+**Decisões de 2026-12-03 (F5):**
+- **A1, data nominal (`date_mode: nominal`):** o dia do ano de cada passo é o de `date[t]`, o mesmo para todos os tokens da data; os passos válidos e o embedding do ano não mudam.
+- **A1, sem data (`date_mode: none`):** a cabeça não aplica a codificação de data (tira sen/cos e o embedding do ano); a entrada do Mamba é só a projeção 768 → 128. Os módulos `doy_proj` e `year_emb` continuam existindo, sem uso, para manter as chaves do `state_dict`; o pooling anual segue usando `year_idx` como máscara.
+- **A3, manter os passos (`mask_mode: keep`):** os 207 passos entram na sequência (`valid` verdadeiro em todos); um token com `token_doy` = −1 recebe o dia nominal de `date[t]`, e os demais mantêm o dia real. Decodificador e atributos anuais não mudam.
+- **A1 e A3, protocolo:** cada variante roda uma vez, com a semente 2026 e sem ajuste de hiperparâmetros, e é comparada ao P de semente 2026 da F3 numa tabela de ablações à parte, junto com o P-LTAE (A2).
+- **Sementes:** 2027 e 2028 para P e B3, com a configuração da F3; a tabela final relata média ± desvio padrão amostral (ddof = 1) das 3 sementes e o número de sementes. P-LTAE, B2, B1 e Ref ficam com uma semente.
 
 ### 4.7 Verificação de sanidade (antes de treinar qualquer coisa)
 - **Teste:** sondagem linear (regressão logística) sobre os tokens de **uma data**, com o rótulo "fração de floresta do MapBiomas no patch > 0,5". Decisão de 2026-12-02: a data é 2024-07-27 (estação seca, fração válida média 1,000), fixada antes de qualquer rodada; ajuste no `train` e avaliação no `val`, sem ler o `test`; rótulo = classe 3 sobre os pixels com classe ≠ 0, com ≥ 50% do patch rotulado.
