@@ -655,3 +655,44 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - os fatos de APP diferem um pouco dos medidos na GTX 1650 (296 contra 299 feições que tocam as Posses; área mínima e máxima por imóvel); a causa não foi investigada;
   - o 1º monitor tinha um erro de contagem e deu um falso "fim de rodada"; foi corrigido e não afetou o treino;
   - pendências menores das revisões das Tasks 1–7 ficam para a revisão final da Task 9 (lista em `.superpowers/sdd/2026-12-03-f5-analise/progress.md`, não versionado).
+
+### [2026-12-06] F5 na RTX 5050: 4 rodadas restantes, Task 9 e PR
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal, orchestrator e revisão final); implementadores, auditor e revisores das tarefas com sonnet
+- Pedido do aluno:
+  - retomar a F5 depois da pausa de 04/12;
+  - na parada da suíte, corrigir o aceite da F3 fixando as rodadas `20261204-1612_p_mamba` e `20261204-1629_b3` (opção a), num commit `fix:` separado (opção 1);
+  - fechar a F5 com push e PR, sem merge.
+- O que a IA fez:
+  - **Rodadas restantes:** a sessão principal relançou as 4 rodadas que faltavam a partir de `2664999`, com a árvore limpa: P e B3 com as sementes 2027 e 2028, uma por vez (`~/f5run/f5_runner_resume.sh`, fila em `outputs/logs/f5_runner.log`), com monitor de erro, de `DONE` e de inatividade.
+  - **Task 9 (orchestrator):**
+    - avaliação das 7 rodadas novas, `07c`, `08_app_report.py`, `07b` (opção a, todos os pixels dos recortes de `test`) e `09_figures.py`, com a árvore limpa;
+    - auditoria (`results-auditor`), aceites, suíte, decisões no PLANO §4.3/§4.6 e revisão final (opus);
+    - commits `975145d` (fixação do aceite da F3), `bc08e92`, `30e372e` e `a528250`.
+  - **Fechamento:** a sessão principal conferiu a suíte, o diff da branch e as tabelas, escreveu esta entrada, fez o push e abriu o PR.
+- Resultado:
+  - **Rodadas** (`val_bal_acc` da melhor época, do `metrics.json`):
+    - P 2027 `20261206-1456_p_mamba` 0.9097;
+    - P 2028 `20261206-1511_p_mamba` 0.9195;
+    - B3 2027 `20261206-1528_b3` 0.9111;
+    - B3 2028 `20261206-1540_b3` 0.9116;
+    - todas com `git_dirty: false`.
+  - **Tabelas** em `outputs/tables/f5_*.md` (RTX 5050); `f5_final_test.md`:
+    - `p_mamba`: bal_acc 0.8902 ± 0.0082, f1_forest 0.8123 ± 0.0074 (3 sementes);
+    - `b3`: bal_acc 0.8878 ± 0.0025, f1_forest 0.8065 ± 0.0069 (3 sementes).
+  - **Ablações no test** (`f5_ablations_test.md`, bal_acc): P 0.8940, A1 nominal 0.8935, A1 sem data 0.8668, A3 keep 0.8823.
+  - **APP** (`f5_app.md`, relatório `outputs/runs/20261206-1555_app_report`): 68 de 72 imóveis avaliados (1 sem pixel válido, 3 abaixo de `min_px`); MAE de F_j do P semente 2026 = 0.0903.
+  - **Figuras:** 6 em `outputs/figures/`.
+  - **Auditoria:** sem pendência.
+  - **Suíte completa:** `415 passed, 1 warning` (`outputs/logs/f5_pytest_final.log`).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - **Rodadas e dados:**
+    - as rodadas da F5 têm dois `git_commit` (`ee3d4d9` nas 3 primeiras, `2664999` nas 4 últimas, que só difere por documentação);
+    - a época passou de ~29 s (04/12) para ~35 s (06/12) no P, sem causa investigada.
+  - **Por construção:** com k = 3 não há início em 2024 (o último início possível é 2023); a coluna 2024 de k = 3 em `f5_onset_k.md` é 0 (ressalva no PLANO §4.3, não na tabela).
+  - **Pendentes de decisão do aluno:**
+    - `tests/test_f3_real.py` e `tests/test_f5_real.py` dependem das pastas da RTX 5050 e falham na GTX 1650;
+    - `tests/test_f4_real.py` tem a mesma fragilidade, embora passe hoje.
+  - **Fora da F5:** as colunas `ref_*` ficam "—" até o CSV de referência ser interpretado.
+  - **Adiados:** os achados menores que mudariam bytes de saídas gravadas (formatação de `nan`, split no `app_report`, λ fixos no código, `overlap_ha` com 3 ou mais sobreposições) ficam para uma regravação futura.
