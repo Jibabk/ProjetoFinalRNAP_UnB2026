@@ -696,3 +696,27 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
     - `tests/test_f4_real.py` tem a mesma fragilidade, embora passe hoje.
   - **Fora da F5:** as colunas `ref_*` ficam "—" até o CSV de referência ser interpretado.
   - **Adiados:** os achados menores que mudariam bytes de saídas gravadas (formatação de `nan`, split no `app_report`, λ fixos no código, `overlap_ha` com 3 ou mais sobreposições) ficam para uma regravação futura.
+
+### [2026-12-06] Planejamento da F6 (escrita)
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5, com a skill `superpowers:writing-plans`
+- Pedido do aluno: planejar a F6 depois do merge do PR #6. Nas perguntas da IA, o aluno decidiu:
+  - escrever sem os pontos de referência;
+  - a IA rascunha todo o texto e o aluno revisa;
+  - Overleaf;
+  - artigo em português;
+  - depois de ler o plano, deixar os 4 slides para uma tarefa futura, fora da F6.
+- O que a IA fez:
+  - leu o PLANO (§0, §1, §4.2–4.6, §5–§7), o roteiro completo (preâmbulo, figura do pipeline, as 27 referências e a seção de uso de IA), a skill `registro-uso-ia` e a lista de tabelas e figuras da F5;
+  - conferiu que não há LaTeX em nenhuma das duas máquinas;
+  - criou a branch `f6-escrita` a partir da `main` em `6dc24d8`;
+  - escreveu `docs/superpowers/plans/2026-12-06-f6-escrita.md`, com 9 tarefas: ativos do artigo e guarda de números, esqueleto, dois rascunhos, revisão do aluno, revisão independente, README, relatório de IA e fechamento.
+- Resultado: plano aprovado pelo aluno; commit `docs: add F6 writing plan` na branch `f6-escrita`. O aluno aprovou também as quatro propostas:
+  - citar o BDC e o CAR/SICAR (referências novas);
+  - versionar as cópias das figuras e das tabelas em `article/`;
+  - as 4 figuras do artigo (`fig_maps_2025`, `fig_onset`, `fig_app_indicator` e `fig_trajectories`);
+  - copiar o registro do Claude Cowork para `docs/relatorio_uso_ia/registro_cowork.md`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - **Dependência do aluno:** o relatório de IA depende da cópia do registro do Claude Cowork (projeto "TCC Jean"), que a IA não acessa daqui.
+  - **Execução:** a F6 será executada numa nova conversa, com o prompt gerado nesta sessão.

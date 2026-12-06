@@ -1,0 +1,42 @@
+# Ativos do artigo (F6): tabelas .md -> .tex e cópia das figuras para article/.
+# Caminhos de entrada vêm de configs/data.yaml (paths.tables, paths.figures).
+data_config: configs/data.yaml
+out_tables: article/tables
+out_figures: article/figures
+
+tables:
+  - md: f5_final_test.md
+    tex: final_test.tex
+    columns: [modelo, n_sementes, bal_acc, f1_forest]
+    caption: "Desempenho no conjunto de teste (Posses) por modelo; média e desvio padrão entre sementes quando há mais de uma."
+  - md: f5_ablations_test.md
+    tex: ablations_test.tex
+    columns: [modelo, bal_acc, f1_forest]
+    caption: "Ablações no conjunto de teste (Posses), uma rodada por variante."
+  - md: f5_app.md
+    tex: app.tex
+    columns: [modelo, rodada, mae_F, agree_0.5, agree_0.7, agree_0.9, alertas_modelo_0.7, alertas_ref_0.7]
+    caption: "Indicador por imóvel do CAR em 2025: erro absoluto médio de F e concordância do alerta de APP para três limiares."
+
+figures:
+  - fig_maps_2017.png
+  - fig_maps_2021.png
+  - fig_maps_2025.png
+  - fig_onset.png
+  - fig_app_indicator.png
+  - fig_trajectories.png
+
+# Tabelas da RTX 5050 (em paths.tables) cujos números e nomes de rodada o artigo pode citar.
+number_sources:
+  - f3_p_vs_b3.md
+  - f3_p_vs_b3_val.md
+  - f4_test.md
+  - f4_val.md
+  - f5_ablations_test.md
+  - f5_ablations_val.md
+  - f5_app.md
+  - f5_final_test.md
+  - f5_final_val.md
+  - f5_onset_k.md
+  - f5_seeds_test.md
+  - f5_seeds_val.md

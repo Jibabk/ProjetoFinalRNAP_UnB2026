@@ -1,0 +1,487 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{icomma}
+\usepackage[round,semicolon]{natbib}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+
+\renewcommand{\IEEEkeywordsname}{Palavras-chave}
+% Marcador de pendências: tudo em vermelho deve ser preenchido/removido antes da entrega.
+\newcommand{\pendente}[1]{\textcolor{red}{[#1]}}
+% Citações no formato ABNT (AUTOR, ano), conforme o enunciado do projeto.
+\setlength{\bibsep}{3pt}
+
+\begin{document}
+
+\title{TerraFM-Temporal: Modelagem Temporal sobre um Modelo de Fundação Multissensor para Fiscalizar a Restauração de APPs no Programa Produtor de Água}
+
+\author{\IEEEauthorblockN{Jean Bueno Karia}
+\IEEEauthorblockA{\textit{Matrícula: 211055290} \quad \textit{Turma: \pendente{turma}} \\
+\textit{Redes Neurais e Aprendizado Profundo, 2026/2 --- Prof. Díbio}\\
+\textit{Departamento de Ciência da Computação (CiC)} \\
+\textit{Universidade de Brasília (UnB)}\\
+Brasília, Brasil \\
+211055290@aluno.unb.br}
+}
+
+\maketitle
+
+\begin{abstract}
+A fiscalização da restauração de Áreas de Preservação Permanente (APPs) em programas de Pagamento por Serviços Ambientais ainda depende de interpretação visual. Este trabalho propõe o TerraFM-Temporal: o encoder TerraFM-B, congelado, é aplicado a cada composição Sentinel-2 de 16 dias do Brazil Data Cube; uma cabeça temporal Mamba de camada única recebe o dia real da aquisição; e um decodificador produz mapas anuais de floresta a 10~m de 2017 a 2025, dos quais derivam o ano de início da regeneração e a fração de floresta da APP de cada imóvel do CAR. O modelo foi treinado em Extrema (MG) e testado nos recortes que intersectam a sub-bacia do Ribeirão das Posses, com o MapBiomas como rótulo de treino e de teste. Em três sementes, o modelo obteve acurácia balanceada de 0,8902~$\pm$~0,0082, e o TerraFM aplicado data a data, 0,8878~$\pm$~0,0025: os dois empatam dentro do desvio entre sementes, e a hipótese de que a modelagem temporal melhora o mapa não se confirmou. As baselines e as ablações têm uma única rodada e não permitem conclusões. Como o teste usa o próprio MapBiomas, as métricas medem a concordância com ele, e não com dados de campo.
+% Números: outputs/tables/f5_final_test.md, linha p_mamba, coluna bal_acc (0.8902 ± 0.0082) e linha b3, coluna bal_acc (0.8878 ± 0.0025);
+% média ± desvio padrão amostral (ddof = 1) de 3 sementes (rodapé da tabela). Empate: a diferença das médias não passa da soma dos desvios (regra do contrato).
+\end{abstract}
+
+\begin{IEEEkeywords}
+modelos de fundação, séries temporais de imagens de satélite, Mamba, Sentinel-2, restauração florestal, Pagamento por Serviços Ambientais
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introdução}\label{sec:introducao}
+
+O Pagamento por Serviços Ambientais (PSA) remunera produtores rurais que adotam práticas que beneficiam a sociedade. No caso dos recursos hídricos, as práticas são a conservação do solo, a restauração da vegetação nativa e a proteção de nascentes e matas ciliares. No Brasil, o principal programa desse tipo é o Programa Produtor de Água, da Agência Nacional de Águas e Saneamento Básico~\citep{ana2018}. Seu caso pioneiro é o Conservador das Águas, do município de Extrema (MG), situado nas cabeceiras do Sistema Cantareira~\citep{pcj_conservador,viani2019}. No Conservador das Águas, uma das quatro metas que compõem o pagamento é a implantação e a manutenção de Áreas de Preservação Permanente (APPs), como matas ciliares, nascentes e topos de morro~\citep{pcj_conservador}. Essas áreas são protegidas pelo Código Florestal~\citep{brasil2012}.
+
+O pagamento é condicionado ao cumprimento das metas, o que exige verificar, imóvel a imóvel, se a área a restaurar de fato se tornou floresta. Os documentos públicos dos programas não descrevem um procedimento sistemático de monitoramento por imagem~\citep{ana2018,pcj_conservador}. O estudo mais próximo de uma avaliação por imagem é o de \citet{ruggiero2019}, que mapeou por interpretação visual 83 propriedades contratadas e 83 propriedades de controle do Produtor de Água e do Conservador das Águas. A autora encontrou um efeito positivo, porém lento, do PSA sobre a regeneração (cerca de 0,69\% da área do imóvel por ano). Esse tipo de avaliação manual é caro, demorado e difícil de repetir todos os anos.
+% Números de literatura (roteiro, \citet{ruggiero2019}): 83 + 83 propriedades e 0,69% ao ano.
+
+Ao mesmo tempo, os modelos de fundação para observação da Terra tornaram-se uma alternativa promissora para tarefas com poucos rótulos. O TerraFM~\citep{danish2026terrafm}, publicado na ICLR 2026, aprende representações de radar (Sentinel-1) e de imagem óptica (Sentinel-2) e supera modelos anteriores em classificação e segmentação. Ele, porém, processa uma única data por amostra, enquanto a regeneração florestal é, por definição, uma trajetória ao longo de vários anos.
+
+Este trabalho propõe e avalia o \textbf{TerraFM-Temporal}, chamado aqui de modelo P (Fig.~\ref{fig:pipeline}). O encoder do TerraFM-B fica congelado e é aplicado a cada composição de 16 dias do Sentinel-2. Sobre a sequência de \textit{tokens}, uma cabeça temporal com um bloco Mamba de camada única, inspirada no MambaSL~\citep{jung2026mambasl}, recebe o dia real da aquisição e descarta as datas sem observação limpa. Um decodificador convolucional devolve a resolução de 10~m e produz um mapa anual de floresta de 2017 a 2025. Desse mapa derivam o ano de início da regeneração, a sua idade e a fração de floresta da APP de cada imóvel do Cadastro Ambiental Rural (CAR). O modelo foi treinado em Extrema e testado nos recortes que intersectam a sub-bacia do Ribeirão das Posses acrescida de um \textit{buffer}, área-piloto do programa.
+
+\textbf{Pergunta de pesquisa.} \textit{Uma cabeça temporal treinada sobre as representações do TerraFM congelado mapeia a floresta ano a ano com mais acurácia do que: (a) o próprio TerraFM aplicado data a data, com média anual dos \textit{tokens}; (b) um limiar sobre a mediana anual do NDVI ou do NBR; e (c) uma rede temporal treinada do zero (TempCNN)?} As três comparações correspondem às baselines B3, B1 e B2, descritas na Seção~\ref{sec:experimentos}. A acurácia é medida contra o MapBiomas no conjunto de teste (Seção~\ref{sec:dados}).
+
+\textbf{Hipóteses.} A hipótese central (H1) é que a modelagem temporal aumenta o F1 da classe floresta e a acurácia balanceada em relação ao TerraFM aplicado data a data (B3), que usa os mesmos \textit{tokens}, o mesmo decodificador e os mesmos rótulos. Três ablações isolam componentes de P: a codificação da data (A1), o codificador temporal, Mamba ou L-TAE (A2), e o tratamento das datas sem observação limpa (A3). A hipótese do roteiro sobre a fusão Sentinel-1 + Sentinel-2 não foi testada, porque o Brazil Data Cube não oferece Sentinel-1 (Seção~\ref{sec:discussao}).
+
+\textbf{Objetivos específicos:}
+\begin{enumerate}
+\item montar uma série de composições Sentinel-2 de 2017 a 2025 para o município de Extrema, com rótulos anuais do MapBiomas e uma divisão espacial que reserva as Posses para teste;
+\item implementar o TerraFM-Temporal: o TerraFM-B congelado, uma cabeça temporal Mamba com o dia real da aquisição e um decodificador a 10~m;
+\item comparar P com as baselines B1, B2 e B3 e realizar as ablações A1, A2 e A3;
+\item agregar as previsões pela APP de cada imóvel do CAR nas Posses e comparar a fração de floresta prevista com a calculada sobre o MapBiomas.
+\end{enumerate}
+
+% =====================================================================
+\section{Trabalhos Relacionados}\label{sec:relacionados}
+
+\subsection{Artigo-base: TerraFM (ICLR 2026)}
+
+O TerraFM~\citep{danish2026terrafm} é um modelo de fundação autossupervisionado baseado no Vision Transformer (ViT)~\citep{dosovitskiy2021}, treinado em um esquema professor--aluno no estilo DINO~\citep{caron2021}. O modelo foi pré-treinado sobre recortes do conjunto Major-TOM. As modalidades Sentinel-1 (VV, VH) e Sentinel-2 (L1C e L2A)~\citep{torres2012,drusch2012} são tratadas como visões complementares do mesmo local, cada uma com o seu próprio \textit{patch embedding}. No artigo, uma atenção cruzada com consultas aprendidas funde as modalidades em um único \textit{token} por posição. O treinamento combina aprendizado contrastivo local--global com um mecanismo de \textit{dual centering}, que regulariza o treino de acordo com a frequência das classes de cobertura e mitiga a cauda longa de classes raras. O modelo usa \textit{patches} de 16$\times$16 e entrada de 224$\times$224 e tem duas versões com pesos públicos, TerraFM-B (ViT-Base) e TerraFM-L (ViT-Large). Os autores relatam resultados superiores aos de modelos anteriores no GEO-Bench e no Copernicus-Bench.
+
+Para este trabalho, a característica central é que cada amostra é um conjunto co-registrado de modalidades de \textbf{uma única data}. O modelo não tem codificação temporal explícita, e a janela de amostragem por célula serve apenas para selecionar imagens, não para formar uma sequência de entrada. Além disso, o código público recebe um sensor por vez, devolve apenas o \textit{token} de classe no método \texttt{forward} e não inclui a fusão S1/S2 por atenção cruzada. Aqui se usa só o ramo Sentinel-2 L2A do TerraFM-B (Seção~\ref{sec:metodo}).
+
+\subsection{Outros trabalhos da ICLR 2026}
+
+O MambaSL~\citep{jung2026mambasl} redesenha minimamente um modelo de espaço de estados seletivo~\citep{gu2023mamba} de uma única camada para a classificação de séries temporais e alcança o estado da arte nos 30 conjuntos do UEA. No entanto, ele não foi avaliado com dados de satélite e classifica a série inteira, enquanto este trabalho precisa de uma saída por ano. O PYRREGULAR~\citep{spinnato2026pyrregular} propõe um formato unificado e um conjunto de 34 bases para a classificação de séries temporais irregulares, situação análoga à das séries de imagens ópticas com datas perdidas por nuvens. O SelvaBox~\citep{baudchon2026selvabox} disponibiliza mais de 83 mil copas de árvores tropicais anotadas em imagens de drone, inclusive de florestas secundárias e de plantios de espécies nativas. Neste trabalho, o MambaSL e o PYRREGULAR fundamentaram o projeto da cabeça temporal, e o SelvaBox é citado como possível fonte de validação de campo em trabalhos futuros.
+% Números de literatura (roteiro): 30 conjuntos do UEA (MambaSL), 34 bases (PYRREGULAR), 83 mil copas (SelvaBox).
+
+\subsection{Aprendizado profundo para séries temporais de imagens}
+
+A revisão de \citet{miller2024} sintetiza o uso de redes convolucionais temporais, recorrentes e baseadas em atenção sobre séries temporais de imagens de satélite. Entre as arquiteturas mais usadas como referência estão a TempCNN~\citep{pelletier2019} e a L-TAE~\citep{garnot2020ltae}, que codifica a data de aquisição na atenção temporal. No Brasil, \citet{werner2024} compararam Random Forest, TempCNN, ResNet e L-TAE no mapeamento de sistemas de integração lavoura-pecuária. A TempCNN obteve a melhor acurácia, com pequena margem, e o Random Forest ficou próximo dela em paisagens de talhões grandes, o que reforça a necessidade de baselines clássicas. O pacote sits~\citep{simoes2021} oferece uma implementação de referência desses classificadores para cubos de dados brasileiros. \citet{silvafilho2024} trataram a diferença entre a resolução dos rótulos (30~m) e a das imagens (10~m) ao mapear a vegetação do Cerrado com dados SAR e ópticos.
+
+\subsection{Detecção de mudança e idade da floresta secundária}
+
+Os algoritmos de segmentação temporal LandTrendr~\citep{kennedy2010} e CCDC~\citep{zhu2014} detectam o momento, a magnitude e a direção das mudanças em séries Landsat e são comparados por \citet{pasquarella2022}. \citet{zhang2023} combinaram quatro desses algoritmos para estimar a idade da floresta secundária, com erro médio de cerca de três anos. No Brasil, \citet{silva2020} produziram mapas anuais de idade da floresta secundária a partir das coleções do MapBiomas~\citep{souza2020}.
+
+\subsection{Fiscalização de PSA e restauração}
+
+\citet{viani2019} discutem lições do Produtor de Água na Mata Atlântica. \citet{toto2025} estimaram, com pareamento e diferenças-em-diferenças sobre mapas de cobertura, o efeito do Pacto pela Restauração da Mata Atlântica. \citet{ruggiero2019} avaliou o Produtor de Água e o Conservador das Águas por interpretação visual. Uma busca por trabalhos próximos, feita em 6 de dezembro de 2026 com a ferramenta FastTrack Literature, não encontrou estudos que combinassem modelos de fundação geoespaciais com codificação temporal para verificar contratos de restauração em PSA. A busca cobriu só a primeira página de cada consulta no índice do OpenAlex, e a ausência de resultados não prova a ausência de trabalhos.
+% Fonte da busca: outputs/logs/f6_fasttrack_search.md (2026-12-06, 6 consultas, 120 registros lidos; decisão do aluno: nenhum trabalho próximo entra).
+% Ressalva (só a 1a página, índice do OpenAlex): mesmo arquivo, seções "Consultas e resultados" e "Resultado".
+
+% =====================================================================
+\section{Área, Dados e Rótulos}\label{sec:dados}
+
+\subsection{Área de estudo e divisão espacial}
+
+A área de estudo é o município de Extrema (MG). O teste usa a sub-bacia do Ribeirão das Posses, área-piloto do Conservador das Águas, delimitada a partir do modelo digital de elevação Copernicus GLO-30 e do exutório do ribeirão, com cerca de 1\,200~ha. As métricas por pixel do teste são calculadas nos 12 recortes de teste, que intersectam a sub-bacia acrescida de um \textit{buffer} de 500~m, e o indicador por APP, nos imóveis do CAR recortados aos limites da sub-bacia.
+% fonte: outputs/logs/f1_posses.log, linha 3 (POSSES area_ha=1200.0); método de delimitação: docs/PLANO_IMPLEMENTACAO.md §3.5.
+O município foi coberto por uma grade de recortes de 224$\times$224 pixels (2,24~km), alinhada à grade \texttt{BDC\_SM\_V2} do Brazil Data Cube, e 73 recortes intersectam o município.
+% fonte: outputs/logs/f1_labels.log, linha 1 (LABELS n_recortes=73 years=2017-2025); outputs/logs/f1_bdc_extrema.log, linha 1 (recortes=73).
+Os recortes que intersectam as Posses acrescidas de um \textit{buffer} de 500~m formam o conjunto de teste, de modo que nenhum pixel do teste entra no treino. Os demais recortes foram agrupados em blocos de 2$\times$2 recortes, e blocos inteiros, sorteados com semente fixa, foram para a validação até somar pelo menos 20\% dos recortes fora do teste. A divisão resultou em 46 recortes de treino, 15 de validação e 12 de teste.
+% fonte: outputs/logs/f1_posses.log, linha 4 (SPLIT train=46 val=15 test=12); regra: src/terrafm_temporal/data/tiling.py (assign_splits, L105-137);
+% buffer: configs/aoi.yaml L25 (test_buffer_m: 500); blocos e fração: configs/data.yaml L56-58 (val_frac 0.2, block_recortes 2, seed 2026).
+
+\subsection{Imagens: Brazil Data Cube}
+
+As imagens são as composições Sentinel-2 L2A da coleção \texttt{S2-16D-2} do Brazil Data Cube (BDC)~\citep{ferreira2020bdc,drusch2012}. Cada composição cobre 16 dias e guarda, por pixel, a observação com menor cobertura de nuvem no período. O pixel é de 10~m, e a série vai de 2017 a 2025, com 23 composições por ano e 207 composições no total.
+% fonte: outputs/logs/f1_bdc_extrema.log, linha 1 (period=2017-01-01/2025-12-31 dates=207) e linha 259 (DONE n_dates=207 n_recortes=73);
+% 23 por ano: 207/9 anos e docs/PLANO_IMPLEMENTACAO.md §3.2 (Formato local: "São 23 composições por ano; a última termina em 31/12").
+Usam-se as 12 bandas espectrais (\texttt{B01} a \texttt{B09}, \texttt{B8A}, \texttt{B11} e \texttt{B12}), na mesma ordem esperada pelo ramo Sentinel-2 do TerraFM, com escala de $10^{-4}$ e \textit{nodata} igual a 0. Das camadas auxiliares do BDC, usam-se três: a classificação de cena (\texttt{SCL}), o número de observações limpas (\texttt{CLEAROB}) e o dia do ano da aquisição escolhida para cada pixel (\texttt{PROVENANCE}). Um pixel é considerado válido quando \texttt{CLEAROB}~$>0$, a \texttt{SCL} não indica ausência de dado, pixel saturado, sombra de nuvem, nuvem ou cirro, e as 12 bandas são positivas. Valores digitais negativos pequenos, entre $-1\,000$ e $-1$, foram trocados por 1, e o pixel continua válido.
+% fonte: configs/data.yaml L25-32 (collection, bands, scale 0.0001, nodata 0, neg_dn_clip_min -1000, invalid_scl [0,1,3,8,9,10]);
+% src/terrafm_temporal/data/bdc.py L235-242 (valid_mask); docs/PLANO_IMPLEMENTACAO.md §3.2 (decisão de 2026-12-01 sobre DN negativo).
+O Sentinel-1 não entrou no trabalho, porque o BDC não oferece coleções desse sensor (Seção~\ref{sec:discussao}).
+
+\subsection{Rótulos: MapBiomas Coleção 11}
+
+Os rótulos anuais vêm da Coleção 11 do MapBiomas~\citep{souza2020}, com resolução de 30~m, obtida pelo Google Earth Engine para 2017--2025. O alvo é binário: floresta é a classe 3 (Formação Florestal), e todas as outras classes são não floresta. Em particular, a silvicultura (classe 9), comum na região, não é floresta nativa e conta como não floresta. Os pixels sem dado ficam fora da perda e das métricas. Os mapas foram reprojetados para a grade do BDC a 10~m por vizinho mais próximo.
+% fonte: configs/data.yaml L79-83 (asset collection11, forest_class 3, nodata 0); src/terrafm_temporal/data/mapbiomas.py L65-93
+% (Resampling.nearest; forest_target: 3 -> 1, 0 -> -1, resto -> 0); docs/PLANO_IMPLEMENTACAO.md §3.3.
+
+\textbf{Os rótulos de treino e os de teste são o próprio MapBiomas.} O conjunto de pontos de referência interpretados manualmente, previsto no roteiro, não foi interpretado. Por isso, nenhum modelo foi ajustado com rótulos independentes, e todas as métricas do teste medem a concordância com o MapBiomas, e não com a verdade de campo. As consequências dessa circularidade são discutidas na Seção~\ref{sec:discussao}.
+% fonte: docs/PLANO_IMPLEMENTACAO.md §0, linha "Segunda máquina ativa" (regra 4: pontos não interpretados, métricas nos pontos não usadas) e §4.5.
+
+\subsection{APP e imóveis do CAR}
+
+As APPs vêm do Sistema Nacional de Cadastro Ambiental Rural (SICAR)~\citep{sicar}. Do pacote de Extrema entram as feições declaradas como Área de Preservação Permanente, inclusive as APPs a recompor, as de topo de morro, as de declividade acima de 45$^\circ$ e as de veredas. A unidade de fiscalização é a APP de cada imóvel do CAR: as feições foram agrupadas pelo código do imóvel e recortadas aos limites das Posses, e os pixels de uma unidade são aqueles cujo centro cai dentro do polígono. Os polígonos dos contratos do programa não foram usados. Nas Posses há 72 imóveis com APP, que somam 157,23~ha de APP; desses, 4,53~ha são contados em mais de um imóvel, porque as declarações do CAR se sobrepõem, e cada imóvel é avaliado com todos os seus pixels.
+% fonte: outputs/logs/f5_app_units.log, linha 1 (APP_UNITS n=72 area_ha=157.23 overlap_ha=4.53); area_ha é a soma das áreas por imóvel
+% e overlap_ha = soma - área da união (scripts/03_app_layers.py L80-82); filtro de tema: docs/PLANO_IMPLEMENTACAO.md §3.5 (atualização de 2026-12-01);
+% unidade e pixels: §4.3, decisões de 2026-12-03 (F5), e src/terrafm_temporal/app_report.py L26-44 (all_touched=False).
+
+% =====================================================================
+\section{Método}\label{sec:metodo}
+
+\subsection{Definição do problema}
+
+O modelo proposto, P (TerraFM-Temporal), é composto pelo encoder congelado, pela cabeça temporal e pelo decodificador descritos a seguir. Seja $\mathcal{A}=\{2017,\dots,2025\}$ o conjunto dos $Y=9$ anos da série. Para cada pixel $p$ de 10~m, o alvo é a sequência anual $y_{p,a}\in\{0,1\}$, que indica se o pixel é floresta no ano $a\in\mathcal{A}$. O modelo produz um \textit{logit} $z_{p,a}$, e a previsão é $\hat{y}_{p,a}=1$ se $z_{p,a}>0$ e $\hat{y}_{p,a}=0$ caso contrário. O mapa anual previsto alimenta dois produtos derivados: o ano de início da regeneração e a fração de floresta da APP de cada imóvel (Seção~\ref{sec:pos}).
+
+\subsection{Encoder: TerraFM-B congelado}
+
+O encoder é o TerraFM-B com os pesos públicos, mantido congelado. Cada recorte de 224$\times$224 pixels de cada composição $t$ entra com os valores digitais brutos, normalizados pela função oficial do repositório para Sentinel-2 L2A, e passa pelo ramo L2A do modelo. Os \textit{tokens} de \textit{patch} são lidos da última camada, depois da normalização final, e formam $\mathbf{Z}_t\in\mathbb{R}^{196\times768}$, isto é, uma grade de 14$\times$14 \textit{tokens}, cada um cobrindo 160~m. Os \textit{tokens} das 207 datas de todos os recortes foram calculados uma única vez, em meia precisão, e gravados em disco.
+% fonte: src/terrafm_temporal/encoders/terrafm_wrapper.py L53-59 (normalize(x, "s2_l2a"); get_intermediate_layers(x, n=1, is_l2a=True, norm=True));
+% configs/model/terrafm.yaml (pesos MBZUAI/TerraFM, revisão 86f62795; norm_tokens: true); fp16: src/terrafm_temporal/data/tokens.py L130 (autocast fp16);
+% 207 datas x 73 recortes: outputs/logs/f2_tokens_extrema.log, linha 74 (DONE n_recortes=73 n_dates=207); PLANO §4.1.
+
+Para cada posição de \textit{token} $n$ e data $t$, definem-se uma máscara $m_{n,t}$ e um dia do ano $\tau_{n,t}$. O \textit{token} é válido ($m_{n,t}=1$) quando pelo menos metade dos 16$\times$16 pixels do \textit{patch} é válida (Seção~\ref{sec:dados}). O dia $\tau_{n,t}$ é a mediana do dia real da aquisição (\texttt{PROVENANCE}) nos pixels válidos do \textit{patch}. Como cada pixel da composição pode vir de um dia diferente dentro dos 16 dias, $\tau_{n,t}$ é mais preciso que a data nominal da composição.
+% fonte: configs/data.yaml L50-51 (patch_px 16, min_valid_frac 0.5); src/terrafm_temporal/data/tokens.py L38-51 (token_doy = mediana de doy nos pixels válidos);
+% PLANO §4.1 (Validade do token, decisão de 2026-12-02) e §4.2 item 2.
+
+\subsection{Cabeça temporal Mamba}
+
+A cabeça temporal de P processa cada posição de \textit{token} de forma independente e segue o MambaSL~\citep{jung2026mambasl}, com as adaptações necessárias para produzir um embedding por ano. Primeiro, cada \textit{token} é projetado de 768 para $d=128$ dimensões, e a ele se soma a codificação da data,
+\begin{equation}
+\mathbf{h}^{(0)}_{n,t} = \mathbf{W}\mathbf{z}_{n,t} + \mathbf{U}\left[\sin\tfrac{2\pi\tau_{n,t}}{365},\ \cos\tfrac{2\pi\tau_{n,t}}{365}\right]^{\top} + \mathbf{E}_{a(t)},\label{eq:data}
+\end{equation}
+em que $\mathbf{W}$ e $\mathbf{U}$ são projeções lineares aprendidas e $\mathbf{E}_{a(t)}$ é um embedding aprendido do ano da composição $t$.
+% fonte: src/terrafm_temporal/models/temporal_mamba.py L30-37 (add_date_encoding) e L59-61 (proj 768->d, doy_proj Linear(2,d), year_emb Embedding(9,d));
+% d = 128: configs/model/p_mamba.yaml L4; PLANO §4.2, decisões de 2026-12-02 (F3), "P, data".
+
+Seguindo a linha do PYRREGULAR~\citep{spinnato2026pyrregular}, a série de cada \textit{token} é tratada como irregular: os passos inválidos são descartados, e os válidos são compactados no início da sequência, em ordem temporal, com zeros no fim. A sequência passa por uma convolução unidimensional de entrada com núcleo 5, sem viés, e por um bloco Mamba~\citep{gu2023mamba} de camada única, com estado de dimensão 16. Como no MambaSL, o tamanho do núcleo é proporcional ao comprimento da série, $\max(3,\lceil 207/50\rceil)=5$, e o termo de \textit{skip} $D$ do bloco Mamba foi removido. A implementação usa o \texttt{mambapy}, em PyTorch puro.
+% fonte: src/terrafm_temporal/models/temporal_mamba.py L62-73 (Conv1d kernel, padding replicate, bias=False; MambaConfig n_layers=1, d_state, expand_factor=1, d_conv=4;
+% D trocado por buffer de zeros) e L92-101 (compactação, kernel//2 zeros à direita); configs/model/p_mamba.yaml L5-7 (d_state 16, n_heads 8, kernel 5);
+% PLANO §4.2, decisões de 2026-12-02 (F3): "P, passos válidos", "P, hiperparâmetros", "P, termo D", R5.
+
+O MambaSL classifica a série inteira com um \textit{pooling} adaptativo multi-cabeça. Aqui esse \textit{pooling} é aplicado dentro da janela de cada ano. Uma camada linear dá 8 pontuações por passo, das quais se toma o máximo; um \textit{softmax} restrito aos passos válidos do ano $a$ dá os pesos, e o embedding anual $\mathbf{g}_{n,a}\in\mathbb{R}^{128}$ é a soma ponderada dos estados ocultos do Mamba. Um ano sem nenhum passo válido recebe um embedding aprendido de ``ano vazio''. Saem, assim, 9 embeddings anuais por \textit{token}. A separação entre anos não é estrita: como a convolução de entrada não é causal, os dois últimos passos válidos de um ano veem até dois passos válidos do ano seguinte.
+% fonte: src/terrafm_temporal/models/temporal_mamba.py L74-77 e L105-134 (gate Linear(d, n_heads), máximo das cabeças, softmax mascarado por ano, empty_year);
+% PLANO §4.2 item 5 e decisões de 2026-12-02 (F3): "P, pooling anual" e R7 (alcance entre anos limitado a kernel//2 = 2 passos, aceito pelo aluno em 2026-12-03).
+
+\subsection{Decodificador e perda}
+
+Como cada \textit{token} cobre 160~m e uma faixa de APP ciliar tem poucas dezenas de metros, um decodificador devolve a resolução de 10~m. Os mapas anuais de 14$\times$14$\times$128 são reamostrados por interpolação bilinear para 224$\times$224 e concatenados com 14 atributos anuais calculados a 10~m: a mediana, sobre as datas válidas do ano, das 12 bandas em refletância, do NDVI e do NBR. NDVI e NBR são calculados por data e só depois medianados, e um pixel sem nenhuma data válida no ano recebe zero nos 14 atributos. Seguem três blocos de convolução 3$\times$3 com 64 canais, normalização em lote e ReLU, e uma convolução 1$\times$1 que dá um \textit{logit} por pixel. O mesmo decodificador processa todos os anos.
+% fonte: src/terrafm_temporal/models/decoder.py (bilinear, align_corners=False; 3 x Conv3x3 + BatchNorm + ReLU; Conv1x1 -> 1 logit);
+% src/terrafm_temporal/data/annual.py L3-4, L49-55 (mediana; índices por data antes da mediana); configs/model/p_mamba.yaml L8-10 (hidden 64, n_layers 3);
+% PLANO §4.2 item 6 e decisões de 2026-12-02 (F3): "Atributos anuais", "Decodificador", R6.
+
+A perda é a entropia cruzada binária com peso na classe floresta,
+\begin{equation}
+\mathcal{L} = -\frac{1}{|\mathcal{B}|}\sum_{(p,a)\in\mathcal{B}} \left[w\,y_{p,a}\ln\sigma(z_{p,a}) + (1-y_{p,a})\ln\left(1-\sigma(z_{p,a})\right)\right],\label{eq:perda}
+\end{equation}
+em que $\mathcal{B}$ reúne os pares (pixel, ano) do lote com rótulo válido, $\sigma$ é a função logística e $w=N_0/N_1$ é a razão entre o número de pixels de não floresta e de floresta no conjunto de treino.
+% fonte: src/terrafm_temporal/models/model.py L109-118 (masked_bce: BCEWithLogits com pos_weight, média sobre target != -1);
+% src/terrafm_temporal/train.py L27-35 (compute_pos_weight = n0/n1 em train); PLANO §4.2, decisões de 2026-12-02 (F3), "Perda e seleção".
+
+\subsection{Treinamento e seleção}
+
+Só a cabeça temporal e o decodificador são treinados. O otimizador é o AdamW, com taxa de aprendizado de $10^{-3}$ e decaimento de pesos de $10^{-4}$, com um recorte por lote, até 40 épocas e parada antecipada após 8 épocas sem melhora. A época guardada é a de maior acurácia balanceada por pixel na validação. O conjunto de teste não participa de nenhuma escolha. A previsão roda em precisão simples, porque em meia precisão os \textit{logits} saíam como NaN em Extrema.
+% fonte: configs/train.yaml L2-7 (seed 2026, epochs 40, patience 8, batch_size 1, lr 0.001, weight_decay 0.0001);
+% src/terrafm_temporal/train.py L66-140 (AdamW; seleção por val bal_acc; parada por patience); PLANO §4.2, decisões F3: "Perda e seleção" e R9 (fp32 na predição).
+
+\subsection{Pós-processamento: ano de início e fração de floresta}\label{sec:pos}
+
+O ano de início da regeneração do pixel $p$ é o primeiro ano em que o pixel passa de não floresta a floresta e permanece floresta por pelo menos $k$ anos seguidos dentro da série:
+\begin{equation}
+a^{*}_p = \min\left\{a\in\{2018,\dots,2024\} : \hat{y}_{p,a-1}=0,\ \hat{y}_{p,a'}=1\ \forall a' \in [a, a+k-1]\right\},\label{eq:inicio}
+\end{equation}
+em que só valem os anos $a$ com $a+k-1\le 2025$. Usa-se $k=2$; a sensibilidade a $k=3$ é analisada na Seção~\ref{sec:resultados}. Se nenhum ano satisfaz a condição, o pixel não tem início. A idade da regeneração é $2025-a^{*}_p$. Como a série começa em 2017, uma regeneração anterior a esse ano aparece como floresta estável, sem idade estimada.
+% fonte: src/terrafm_temporal/postprocess.py L7-38 (onset_year: first=2018, last=2024, k=2; anos além do último não valem; regeneration_age com ref_year 2025);
+% configs/analysis.yaml L2 e L5 (ref_year 2025; onset_k [2, 3]); PLANO §4.3 e decisões de 2026-12-03 (F5).
+
+Para a APP do imóvel $j$, seja $\mathcal{P}_j$ o conjunto dos pixels da unidade (Seção~\ref{sec:dados}) que têm rótulo válido do MapBiomas em $A=2025$. A fração de floresta prevista é
+\begin{equation}
+F_j = \frac{1}{|\mathcal{P}_j|}\sum_{p\in\mathcal{P}_j}\hat{y}_{p,A},\label{eq:conformidade}
+\end{equation}
+e um alerta de possível não conformidade é emitido quando $F_j<\lambda$. A referência $F_j^{\mathrm{ref}}$ é calculada da mesma forma sobre o rótulo do MapBiomas em 2025, com a mesma máscara para todos os modelos. Só entram nas métricas os imóveis com pelo menos 10 pixels válidos (0,1~ha). Os limiares $\lambda\in\{0{,}5;\ 0{,}7;\ 0{,}9\}$ são fixos e não são ajustados.
+% fonte: configs/analysis.yaml L2-4 (ref_year 2025; lambdas [0.5, 0.7, 0.9]; min_px 10); src/terrafm_temporal/app_report.py L90-122 (unit_fraction: f_model e f_ref)
+% e L125 (app_metrics); PLANO §4.3, decisões de 2026-12-03 (F5): "Referência", "Máscara comum", "Mínimo de pixels", "λ e k".
+
+% Figura do pipeline, adaptada da Fig. 1 do roteiro (docs/roteiro/roteiro_projeto2_completo.tex).
+% Fatos conferidos em 2026-12-06:
+% - só S2 L2A do BDC, coleção S2-16D-2, composições de 16 dias, 2017-2025: CLAUDE.md ("Fatos técnicos", BDC)
+%   e plano F6, Interpretação "Reaproveitamento do roteiro";
+% - tokens 14x14x768 pré-calculados: docs/PLANO_IMPLEMENTACAO.md §4.1 (196x768, data/tokens/<recorte_id>.zarr);
+% - Mamba de camada única + dia real da aquisição + máscara de passos válidos: PLANO §4.2, itens 2-4;
+% - decodificador convolucional com 14 atributos anuais (12 bandas, NDVI, NBR): PLANO §4.2, decisões de
+%   2026-12-02 (F3), "Atributos anuais" e "Decodificador" (3 x Conv3x3 + BN + ReLU, Conv1x1 -> 1 logit),
+%   e src/terrafm_temporal/models/decoder.py (n_feat = 14);
+% - supervisão só pelo MapBiomas Coleção 11 (floresta = classe 3): CLAUDE.md ("MapBiomas Coleção 11");
+% - L-TAE fora do bloco principal (aparece só como P-LTAE nos experimentos): plano F6, Interpretação.
+% - Eq. eq:inicio e eq:conformidade: Seção de Método (pós-processamento).
+% As referências às equações eq:inicio e eq:conformidade (Seção de Método) foram recolocadas nos nós em 2026-12-06.
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=4mm and 5mm,
+  bloco/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=11mm, text width=27mm, fill=white},
+  novo/.style={bloco, fill=orange!15, draw=orange!70!black, thick},
+  base/.style={bloco, fill=blue!8, draw=blue!60!black},
+  seta/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[bloco] (dados) {Séries Sentinel-2 L2A\\(BDC S2-16D-2, 16 dias)\\2017--2025, recortes 224$\times$224};
+\node[base, right=of dados] (fm) {\textbf{TerraFM-B congelado}\\aplicado a cada data\\(ICLR 2026)};
+\node[bloco, right=of fm] (tok) {\textit{Tokens} por data\\$14\times14\times768$\\(pré-calculados)};
+\node[novo, right=of tok] (temp) {\textbf{Cabeça temporal}\\Mamba de camada única\\+ dia real $\tau_t$ + máscara $m_t$};
+\node[novo, right=of temp] (dec) {\textbf{Decodificador}\\convolucional + 14 atributos\\anuais a 10~m};
+\node[bloco, below=7mm of dec] (mapa) {Mapa anual\\floresta / não floresta\\$\hat{y}_{p,a}$, $a=1..Y$};
+\node[novo, left=of mapa] (pos) {\textbf{Pós-processamento}\\ano de início $a^{*}_p$\\e idade (Eq.~\ref{eq:inicio})};
+\node[novo, left=of pos] (app) {\textbf{Agregação por APP}\\fração $F_j$ (Eq.~\ref{eq:conformidade})\\alerta se $F_j<\lambda$};
+\node[bloco, left=of app] (rot) {Rótulos anuais\\MapBiomas Coleção 11\\(floresta)};
+\draw[seta] (dados) -- (fm);
+\draw[seta] (fm) -- (tok);
+\draw[seta] (tok) -- (temp);
+\draw[seta] (temp) -- (dec);
+\draw[seta] (dec) -- (mapa);
+\draw[seta] (mapa) -- (pos);
+\draw[seta] (pos) -- (app);
+\draw[seta, dashed] (rot.north) |- ([yshift=-3mm]temp.south) -- (temp.south);
+\end{tikzpicture}
+\caption{Visão geral do TerraFM-Temporal. Em azul, o componente reutilizado do artigo-base. Em laranja, as contribuições deste trabalho. A linha tracejada indica a supervisão usada no treino da cabeça temporal e do decodificador.}
+\label{fig:pipeline}
+\end{figure*}
+
+% =====================================================================
+\section{Experimentos}\label{sec:experimentos}
+
+\subsection{Baselines}
+
+Todas as comparações usam a mesma divisão espacial, os mesmos rótulos do MapBiomas e as mesmas métricas.
+\begin{itemize}
+\item \textbf{B3, TerraFM data a data:} usa os mesmos \textit{tokens}, o mesmo decodificador e o mesmo treino de P, mas troca a cabeça temporal pela média anual dos \textit{tokens} válidos. É a comparação central da H1, porque isola o efeito da modelagem temporal.
+\item \textbf{B2, rede temporal treinada do zero:} uma TempCNN~\citep{pelletier2019} reimplementada, com três blocos de convolução unidimensional (64 canais, núcleo 5, normalização em lote, ReLU e \textit{dropout} de 0,5), uma camada densa de 256 unidades e um \textit{logit} por pixel e ano. A entrada de cada pixel e ano são as 23 composições do ano, com as 12 bandas, o NDVI e um indicador de validade; os passos inválidos recebem zero. O treino usa pixels sorteados (2\,048 por recorte de treino e 1\,024 por recorte de validação), e a avaliação usa todos os pixels.
+\item \textbf{B1, método clássico:} um limiar sobre a mediana anual do NDVI ou do NBR, escolhido para maximizar a acurácia balanceada nos pares (pixel, ano) do treino; o índice, escolhido na validação, foi o NDVI. O ano de início segue a mesma regra de P.
+\item \textbf{Ref, MapBiomas:} a previsão é o próprio rótulo. Ela mediria a qualidade do MapBiomas contra os pontos de referência, que não foram interpretados; nas métricas por pixel aparece como ``---'', pois valeria 1 por construção.
+\end{itemize}
+% fonte: docs/PLANO_IMPLEMENTACAO.md §4.4 (tabela e decisões de 2026-12-03, F4: B1, B2, Ref); B2: 3 x (Conv1d 64, kernel 5 + BN + ReLU + Dropout 0,5) -> FC 256 -> 1 logit;
+% amostras 2048/1024 por recorte, semente 2026. Índice de B1 = "ndvi": outputs/runs/20261204-1656_b1/metrics.json (campo index); o valor do limiar não é citado (não está nas tabelas).
+
+\subsection{Ablações}
+
+As ablações mudam um componente de P por vez e mantêm o resto. A \textbf{A1} compara três formas de codificar a data: o dia real da aquisição (P), a data nominal da composição, igual para todos os \textit{tokens} da data, e nenhuma codificação, sem o seno, o cosseno e o embedding do ano. A \textbf{A2} (P-LTAE) troca o Mamba pela L-TAE original~\citep{garnot2020ltae}, com 16 cabeças e $d_k=8$, com a mesma entrada e a mesma codificação de data de P; assim, a diferença entre os dois se deve só ao codificador temporal. A \textbf{A3} mantém na sequência os 207 passos, inclusive os nublados, em vez de descartar os inválidos; um \textit{token} sem dia real recebe o dia nominal.
+% fonte: PLANO §4.6 (A1, A2 com a decisão do aluno de 2026-12-03, leitura (a); A3) e decisões de 2026-12-03 (F5): date_mode nominal/none, mask_mode keep;
+% L-TAE: PLANO §4.4, decisões F4, "P-LTAE (A2)": 16 cabeças, d_k = 8, consulta mestra, MLP + LayerNorm.
+
+\subsection{Protocolo, sementes e máquina}
+
+As baselines treinadas e as ablações usam os hiperparâmetros de P (Seção~\ref{sec:metodo}), sem nenhum ajuste com o conjunto de teste. P e B3 foram treinados com três sementes (2026, 2027 e 2028), e a tabela final relata a média e o desvio padrão amostral (com $n-1$ no denominador) das três rodadas. P-LTAE, B2 e B1 têm uma única semente (2026). A1 e A3 rodaram uma vez, com a semente 2026, e são comparadas, numa tabela à parte, à rodada de P com a mesma semente. Todas as rodadas do artigo foram feitas numa única máquina, com GPU NVIDIA GeForce RTX 5050 de 8~GB, no WSL2 (Ubuntu 24.04), com PyTorch 2.14.1+cu130 e o \texttt{mambapy}.
+% fonte: PLANO §4.6, decisões de 2026-12-03 (F5), "Sementes" e "A1 e A3, protocolo"; configs/train.yaml L2 (seed 2026).
+% máquina: outputs/runs/20261204-1612_p_mamba/config.yaml L24-26 (torch_version 2.14.1+cu130; gpu NVIDIA GeForce RTX 5050; os Linux);
+% WSL2, Ubuntu 24.04 e 8 GB: PLANO §0, linha "Segunda máquina ativa: RTX 5050 em WSL2 (04/12)"; coluna maquina de f5_ablations_test.md e rodapé de f5_final_test.md.
+
+\subsection{Métricas}
+
+O mapa anual é avaliado pelo F1 da classe floresta e pela acurácia balanceada, calculados sobre todos os pares (pixel, ano) com rótulo válido do MapBiomas nos 12 recortes de teste, de 2017 a 2025, num total de 5\,419\,008 pares. Para a APP, mede-se o erro absoluto médio entre $F_j$ e $F_j^{\mathrm{ref}}$ e a concordância do alerta, isto é, a fração dos imóveis em que o modelo e a referência concordam sobre $F_j<\lambda$, para cada $\lambda$. Para o ano de início, só se contam os pixels com início em cada ano, com $k=2$ e $k=3$; a acurácia do ano de início não foi medida, porque dependeria dos pontos de referência.
+% fonte: src/terrafm_temporal/evaluate.py L38-49 (f1_forest, bal_acc, n = número de pares rotulados); n: f5_ablations_test.md, coluna n (5419008);
+% APP: src/terrafm_temporal/app_report.py L128-140 (mae, agree por λ); PLANO §4.5; sensibilidade de k: PLANO §4.3, decisões F5, "λ e k".
+
+\subsection{Circularidade da avaliação}
+
+Os rótulos de treino e os de teste são o MapBiomas. As métricas do teste medem, portanto, o quanto cada modelo reproduz o MapBiomas em uma área que não viu no treino, e não a acurácia em relação ao campo. Pela mesma razão, o erro de $F_j$ mede a concordância com a fração calculada sobre o MapBiomas, e não com a situação real da APP. As métricas que dependeriam dos pontos de referência não foram calculadas e não aparecem nas tabelas.
+% fonte: PLANO §0 (regra 4 da linha "Segunda máquina ativa": pontos não interpretados) e §4.4, decisões F4, "Ref" e "Tabela da F4" (colunas ref_* = "—").
+
+% =====================================================================
+\section{Resultados}\label{sec:resultados}
+
+\subsection{Mapa anual de floresta}
+
+A Tabela~\ref{tab:final_test} resume o desempenho no teste. Nas três sementes, P obteve acurácia balanceada de 0,8902~$\pm$~0,0082 e F1 de floresta de 0,8123~$\pm$~0,0074. B3 obteve 0,8878~$\pm$~0,0025 e 0,8065~$\pm$~0,0069. O $\pm$ é o desvio padrão amostral das três sementes. Nas duas métricas, a diferença entre as médias de P e de B3 não passa da soma dos dois desvios, de modo que P e B3 empatam dentro do desvio entre sementes.
+% f5_final_test.md, linha p_mamba, colunas bal_acc (0.8902 ± 0.0082) e f1_forest (0.8123 ± 0.0074), n_sementes 3;
+% f5_final_test.md, linha b3, colunas bal_acc (0.8878 ± 0.0025) e f1_forest (0.8065 ± 0.0069), n_sementes 3; rodapé: ddof = 1.
+% Regra de superioridade do contrato: diferença das médias comparada (sem impressão) à soma dos desvios; nas duas colunas ela não passa -> empate.
+P-LTAE (0,9008 e 0,8174), B2 (0,9049 e 0,8273) e B1 (0,8516 e 0,7260) têm uma semente cada. Sem a variação entre sementes, esses valores não permitem dizer se cada um desses modelos supera P e B3 ou fica abaixo deles. A Fig.~\ref{fig:maps_2025} mostra o mapa de 2025 previsto por P ao lado do MapBiomas.
+% f5_final_test.md, linhas p_ltae (bal_acc 0.9008, f1_forest 0.8174), b2 (0.9049, 0.8273) e b1 (0.8516, 0.7260), n_sementes 1: sem afirmação de superioridade.
+
+\subsection{Ablações}
+
+Na Tabela~\ref{tab:ablations_test}, cada linha é uma única rodada com a semente 2026. A linha de P é a rodada de semente 2026 (0,8940 de acurácia balanceada e 0,8208 de F1), e não a média da Tabela~\ref{tab:final_test}. Com a data nominal, a rodada obteve 0,8935 e 0,8008; sem codificação de data, 0,8668 e 0,7543; com a L-TAE (A2), 0,9008 e 0,8174; e mantendo os passos nublados (A3), 0,8823 e 0,7652. Como cada variante tem uma só rodada, a variação entre sementes de cada uma é desconhecida, e as diferenças não são atribuídas à data, ao codificador ou à máscara.
+% f5_ablations_test.md, colunas bal_acc e f1_forest: linha p_mamba (rodada 20261204-1612_p_mamba: 0.8940, 0.8208); p_mamba_a1_nominal (0.8935, 0.8008);
+% p_mamba_a1_nodate (0.8668, 0.7543); p_ltae (0.9008, 0.8174); p_mamba_a3_keep (0.8823, 0.7652). Uma semente: sem afirmação causal.
+
+\subsection{Indicador por APP}
+
+Dos 72 imóveis com APP nas Posses, 68 têm pelo menos 10 pixels válidos e entram nas métricas da Tabela~\ref{tab:app}, que traz uma linha por rodada, sem média por modelo. A linha do MapBiomas tem erro 0,0000 e concordância 1,0000 por construção, porque é a própria referência. As três rodadas de P têm erro médio de $F_j$ de 0,0903, 0,1064 e 0,1138, e as três de B3, de 0,1111, 0,1240 e 0,1139; com essa sobreposição entre as rodadas, a tabela não separa P de B3. Com $\lambda=0{,}7$, a própria referência emite 63 alertas entre as 68 unidades. Segundo o MapBiomas, portanto, a maior parte das APPs das Posses tinha menos de 70\% de floresta em 2025, e a concordância nesse limiar deve ser lida junto com esse número. A Fig.~\ref{fig:app_indicator} mostra $F_j$ por imóvel para a rodada de P de semente 2026.
+% 72 imóveis: outputs/logs/f5_app_units.log, linha 1 (n=72), já citado na Seção III; 68: f5_app.md, coluna n_units (68 em todas as linhas); mínimo de 10 pixels: rodapé de f5_app.md.
+% f5_app.md, linha ref_mapbiomas: mae_F 0.0000, agree_0.5/0.7/0.9 1.0000 (por construção).
+% f5_app.md, coluna mae_F: p_mamba 20261204-1612 (0.0903), 20261206-1456 (0.1064), 20261206-1511 (0.1138); b3 20261204-1629 (0.1111), 20261206-1528 (0.1240), 20261206-1540 (0.1139).
+% f5_app.md, coluna alertas_ref_0.7 = 63 (todas as linhas); n_units = 68. "70%" é o limiar λ = 0,7 (configs/analysis.yaml L3), não um resultado.
+
+\subsection{Ano de início e sensibilidade a $k$}
+
+A Fig.~\ref{fig:onset} mostra o ano de início previsto por P com $k=2$, e a Fig.~\ref{fig:trajectories} mostra trajetórias de pixels de APP. Na rodada de P de semente 2026, com $k=2$, há 7\,903 pixels com início em 2018 e 15\,477 com início em 2022; com $k=3$, há 5\,444 e 12\,278. O aumento de $k$ não reduz todas as contagens: na rodada de P de semente 2027, o início em 2023 tem 3\,426 pixels com $k=2$ e 3\,466 com $k=3$, porque um pixel cujo primeiro início não dura três anos pode receber um início posterior. A contagem de 2024 com $k=3$ é zero em todas as rodadas por construção, já que o último início possível passa a ser 2023 (Eq.~\ref{eq:inicio}). Com $k=2$, as três rodadas de P têm 7\,903, 9\,124 e 5\,809 pixels com início em 2018, e o MapBiomas, 4\,539. Como a acurácia do ano de início não foi medida, essas contagens não indicam qual dos mapas acerta o ano.
+% f5_onset_k.md, linha p_mamba 20261204-1612_p_mamba: k=2, colunas 2018 (7903) e 2022 (15477); k=3, colunas 2018 (5444) e 2022 (12278).
+% f5_onset_k.md, linha p_mamba 20261206-1456_p_mamba (semente 2027: outputs/runs/20261206-1456_p_mamba/config.yaml L21): coluna 2023, k=2 (3426) e k=3 (3466).
+% f5_onset_k.md, coluna 2024 com k=3 = 0 em todas as linhas: por construção (PLANO §4.3, decisões F5, "Janela de onset_year com k = 3").
+% f5_onset_k.md, coluna 2018 com k=2: p_mamba 20261204-1612 (7903), 20261206-1456 (9124), 20261206-1511 (5809); ref_mapbiomas (4539).
+
+\input{tables/final_test}
+
+\input{tables/ablations_test}
+
+\input{tables/app}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_maps_2025.png}
+\caption{Mapa de floresta de 2025 previsto por P (à esquerda) e rótulo do MapBiomas no mesmo ano (à direita), com o contorno da sub-bacia do Ribeirão das Posses. Rodada de P com semente 2026, na RTX 5050.}
+% figura: configs/analysis.yaml L9 (figure_run: outputs/runs/20261204-1612_p_mamba, P semente 2026, escolhida sem olhar métrica do test);
+% máquina: outputs/runs/20261204-1612_p_mamba/config.yaml L25 (gpu NVIDIA GeForce RTX 5050); scripts/09_figures.py L3.
+\label{fig:maps_2025}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_onset.png}
+\caption{Ano de início da regeneração previsto por P, com o contorno da sub-bacia do Ribeirão das Posses, com $k=2$. Rodada de P com semente 2026, na RTX 5050.}
+% k = 2: scripts/09_figures.py L9 e L135; rodada: configs/analysis.yaml L9 (figure_run); máquina: config.yaml da rodada, L25.
+\label{fig:onset}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_app_indicator.png}
+\caption{Fração de floresta $F_j$ por imóvel (APP) prevista por P na sub-bacia do Ribeirão das Posses; o contorno vermelho marca os alertas ($F_j<\lambda$). Ano de referência 2025, $\lambda=0{,}7$; rodada de P com semente 2026, na RTX 5050.}
+% ano: configs/analysis.yaml L2 (ref_year 2025); λ = 0,7: scripts/09_figures.py L10 e L39 (ALERT_LAMBDA); rodada: configs/analysis.yaml L9; máquina: config.yaml da rodada, L25.
+\label{fig:app_indicator}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_trajectories.png}
+\caption{Trajetórias anuais de pixels selecionados: mediana anual do NDVI, previsão de floresta de P e rótulo do MapBiomas; a linha tracejada marca o ano de início previsto ($k=2$). Os seis pixels foram sorteados, com a semente 2026, entre os pixels de APP do teste com início previsto por P entre 2018 e 2024, sem olhar métrica nem rótulo. Rodada de P com semente 2026, na RTX 5050.}
+% critério: scripts/09_figures.py L11-12 e L169-187 (sorteio só com a semente); n = 6 e seed 2026: configs/analysis.yaml L7-9 (trajectories);
+% k = 2: scripts/09_figures.py L9 (onset gravado em pred_test/); rodada: configs/analysis.yaml L9; máquina: config.yaml da rodada, L25.
+\label{fig:trajectories}
+\end{figure*}
+
+% =====================================================================
+\section{Discussão e Limitações}\label{sec:discussao}
+
+\subsection{Resposta à pergunta de pesquisa}
+
+Contra o MapBiomas, a H1 não se confirmou: P e B3 empatam dentro do desvio entre sementes, tanto na acurácia balanceada quanto no F1 de floresta (Tabela~\ref{tab:final_test}). Para as comparações com B1 e B2, a pergunta de pesquisa fica sem resposta, porque cada baseline tem uma só semente. Pela mesma razão, as ablações não dizem se a data real, o Mamba ou o descarte dos passos nublados contribuem para o resultado. Uma explicação possível para o empate, não testada aqui, é que os decodificadores de P e de B3 recebem os mesmos 14 atributos anuais a 10~m, o que pode reduzir a parte do resultado que depende da cabeça temporal.
+
+\subsection{Circularidade}
+
+Como os rótulos de treino e de teste são o MapBiomas, um modelo que reproduzisse os erros dele teria boas métricas, e um modelo que os corrigisse seria penalizado. O erro de $F_j$ e a concordância do alerta também comparam o modelo com o MapBiomas, e não com a situação real da APP. Os números deste artigo não medem, portanto, a acurácia da fiscalização em campo.
+
+\subsection{Divergências em relação ao roteiro}
+
+O trabalho executado diverge do roteiro em dez pontos:
+\begin{enumerate}
+\item usa-se só o Sentinel-2, porque o BDC não oferece Sentinel-1, e a H2 (fusão S1 + S2) não foi testada;
+\item a série são as composições de 16 dias do BDC (\texttt{S2-16D-2}, 23 por ano), e não duas a quatro composições por ano;
+\item o treino é em Extrema e o teste nas Posses, com divisão espacial de 46, 15 e 12 recortes para treino, validação e teste;
+\item a cabeça temporal de P é o Mamba, com o dia real da aquisição, e a L-TAE virou a ablação A2;
+\item não houve o treino \textit{weak-to-gold} nem métricas nos pontos de referência, porque os pontos não foram interpretados; o teste compara só com o MapBiomas;
+\item a unidade de APP é o imóvel do CAR (SICAR), e não o polígono do contrato;
+\item não foram feitos o teste de transferência para Joanópolis e Nazaré Paulista, a comparação com LandTrendr e CCDC~\citep{kennedy2010,zhu2014} nem a segmentação com \texttt{ruptures}; a B1 é o limiar de NDVI ou NBR;
+\item não há intervalos de confiança das áreas, como os de \citet{olofsson2014};
+\item a idade das florestas anteriores a 2017 não foi estimada com o mapa de \citet{silva2020};
+\item a GPU foi a NVIDIA GeForce RTX 5050 de 8~GB, no WSL2, e não a RTX 2070.
+\end{enumerate}
+Também ficaram de fora a H3 (desempenho com 10\% dos rótulos de referência), a ablação da fração de rótulos e o ajuste fino do encoder com LoRA, previstos no roteiro.
+% divergências: lista do controlador (Task 4, regra 7); H3, fração de rótulos e LoRA: docs/roteiro/roteiro_projeto2_completo.tex L186 e L210; PLANO §4.6 (E3).
+% RTX 2070 no roteiro: docs/roteiro/roteiro_projeto2_completo.tex L254; RTX 5050: outputs/runs/20261204-1612_p_mamba/config.yaml L25; WSL2: PLANO §0.
+% 46/15/12: outputs/logs/f1_posses.log, linha 4 (já citado na Seção III).
+
+\subsection{Outras limitações}
+
+A acurácia do ano de início e da idade não foi medida, e, com $k=3$, um início em 2024 é impossível por construção, o que torna as contagens com $k=2$ e $k=3$ não diretamente comparáveis. A regeneração anterior a 2017 aparece como floresta estável. Por fim, a convolução de entrada da cabeça temporal deixa que os últimos passos de um ano vejam os primeiros do ano seguinte (Seção~\ref{sec:metodo}).
+% k = 3: PLANO §4.3, decisões F5, "Janela de onset_year com k = 3"; Eq. eq:inicio; mistura entre anos: PLANO §4.2, R7 (já citado na Seção IV).
+
+% =====================================================================
+\section{Conclusão}\label{sec:conclusao}
+
+Este trabalho implementou de ponta a ponta o TerraFM-Temporal, do cubo Sentinel-2 do BDC até a fração de floresta da APP de cada imóvel do CAR nas Posses. Contra o MapBiomas, e com três sementes, P empatou com o TerraFM aplicado data a data dentro do desvio entre sementes, e a H1 não se confirmou. As baselines B1 e B2, o P-LTAE e as ablações têm uma só rodada e não permitem conclusões. Como o teste usa o próprio MapBiomas, todas as métricas medem a concordância com ele. Os próximos passos são interpretar os pontos de referência, para medir a acurácia do mapa e do ano de início contra dados independentes, rodar mais sementes para as baselines e as ablações e incluir o Sentinel-1 de outra fonte.
+
+% =====================================================================
+\section*{Uso de Ferramentas de Inteligência Artificial}\label{sec:uso_ia}
+
+Este trabalho usou ferramentas de inteligência artificial generativa \pendente{confirmar a lista: Claude Code no VS Code e Claude Cowork, com os modelos exibidos em cada sessão} no planejamento, na escrita do código, na execução dos experimentos e na redação. A IA rascunhou o texto deste artigo, e o aluno o revisa e o reescreve. Todo número de resultado foi copiado das tabelas geradas pelos scripts do repositório, e nenhum foi estimado pela IA. O uso de IA, sessão a sessão, está descrito no relatório de uso de IA entregue à parte. \pendente{o aluno confirma este parágrafo e as etapas em que revisou o texto e o código}
+
+% =====================================================================
+\renewcommand{\refname}{Referências}
+\begin{thebibliography}{99}
+\footnotesize
+
+\bibitem[ANA(2018)]{ana2018} AGÊNCIA NACIONAL DE ÁGUAS E SANEAMENTO BÁSICO (ANA). \textbf{Programa Produtor de Água}: nota informativa. Brasília: ANA, 2018. Disponível em: \url{https://www.gov.br/ana/pt-br/todos-os-documentos-do-portal/documentos-sip/produtor-de-agua/documentos-relacionados/1-nota-informativa-programa-produtor-de-agua.pdf}. Acesso em: 4 nov. 2026.
+
+\bibitem[BAUDCHON et~al.(2026)]{baudchon2026selvabox} BAUDCHON, H. \textit{et al}. SelvaBox: a high-resolution dataset for tropical tree crown detection. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=GH7z1RURL6}. Acesso em: 4 nov. 2026.
+
+\bibitem[BRASIL(2012)]{brasil2012} BRASIL. Lei nº 12.651, de 25 de maio de 2012. Dispõe sobre a proteção da vegetação nativa. \textbf{Diário Oficial da União}, Brasília, DF, 2012.
+
+\bibitem[CARON et~al.(2021)]{caron2021} CARON, M. \textit{et al}. Emerging properties in self-supervised vision transformers. In: IEEE/CVF INTERNATIONAL CONFERENCE ON COMPUTER VISION (ICCV), 2021. \textbf{Proceedings} [...]. [\textit{S.~l.}]: IEEE, 2021. p.~9650--9660.
+
+\bibitem[COMITÊS PCJ({[s.d.]})]{pcj_conservador} COMITÊS PCJ. \textbf{Programa Conservador das Águas}: Extrema-MG. [\textit{S.~l.}], [s.d.]. Disponível em: \url{https://www.comitespcj.org.br/images/Download/Programa-Conservador-Aguas_Extrema-MG.pdf}. Acesso em: 4 nov. 2026.
+
+\bibitem[DANISH et~al.(2026)]{danish2026terrafm} DANISH, M. S.; MUNIR, M. A.; SHAH, S. R. A.; KHAN, M. H.; ANWER, R. M.; LAAKSONEN, J.; KHAN, F. S.; KHAN, S. TerraFM: a scalable foundation model for unified multisensor Earth observation. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=cBxuzdUDNx}. Código: \url{https://github.com/mbzuai-oryx/TerraFM}. Acesso em: 4 nov. 2026.
+
+\bibitem[DOSOVITSKIY et~al.(2021)]{dosovitskiy2021} DOSOVITSKIY, A. \textit{et al}. An image is worth 16x16 words: transformers for image recognition at scale. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 9., 2021. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2021.
+
+\bibitem[DRUSCH et~al.(2012)]{drusch2012} DRUSCH, M. \textit{et al}. Sentinel-2: ESA's optical high-resolution mission for GMES operational services. \textbf{Remote Sensing of Environment}, v.~120, p.~25--36, 2012.
+
+% Fonte: https://api.crossref.org/works/10.3390/rs12244033 (via https://doi.org/10.3390/rs12244033 -> https://www.mdpi.com/2072-4292/12/24/4033); acesso 2026-12-06. A página da MDPI respondeu 403; os dados vêm do registro Crossref do DOI.
+\bibitem[FERREIRA et~al.(2020)]{ferreira2020bdc} FERREIRA, K. R. \textit{et al}. Earth observation data cubes for Brazil: requirements, methodology and products. \textbf{Remote Sensing}, v.~12, n.~24, art. 4033, 2020. DOI: 10.3390/rs12244033.
+
+\bibitem[GARNOT; LANDRIEU(2020)]{garnot2020ltae} GARNOT, V. S. F.; LANDRIEU, L. Lightweight temporal self-attention for classifying satellite images time series. In: ADVANCED ANALYTICS AND LEARNING ON TEMPORAL DATA (AALTD), 2020. \textbf{Lecture Notes in Computer Science}. Cham: Springer, 2020. DOI: 10.1007/978-3-030-65742-0\_12.
+
+\bibitem[GU; DAO(2023)]{gu2023mamba} GU, A.; DAO, T. Mamba: linear-time sequence modeling with selective state spaces. \textbf{arXiv}, 2312.00752, 2023.
+
+\bibitem[JUNG; KIM(2026)]{jung2026mambasl} JUNG, Y.-M.; KIM, L. MambaSL: exploring single-layer Mamba for time series classification. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://iclr.cc/virtual/2026/poster/10008907}. Acesso em: 4 nov. 2026.
+
+\bibitem[KENNEDY; YANG; COHEN(2010)]{kennedy2010} KENNEDY, R. E.; YANG, Z.; COHEN, W. B. Detecting trends in forest disturbance and recovery using yearly Landsat time series: 1. LandTrendr --- Temporal segmentation algorithms. \textbf{Remote Sensing of Environment}, v.~114, n.~12, p.~2897--2910, 2010.
+
+\bibitem[MILLER; PELLETIER; WEBB(2024)]{miller2024} MILLER, L.; PELLETIER, C.; WEBB, G. I. Deep learning for satellite image time-series analysis: a review. \textbf{IEEE Geoscience and Remote Sensing Magazine}, 2024. DOI: 10.1109/MGRS.2024.3393010.
+
+\bibitem[OLOFSSON et~al.(2014)]{olofsson2014} OLOFSSON, P. \textit{et al}. Good practices for estimating area and assessing accuracy of land change. \textbf{Remote Sensing of Environment}, v.~148, p.~42--57, 2014.
+
+\bibitem[PASQUARELLA et~al.(2022)]{pasquarella2022} PASQUARELLA, V. J. \textit{et al}. Demystifying LandTrendr and CCDC temporal segmentation. \textbf{International Journal of Applied Earth Observation and Geoinformation}, art. 102806, 2022. DOI: 10.1016/j.jag.2022.102806.
+
+\bibitem[PELLETIER; WEBB; PETITJEAN(2019)]{pelletier2019} PELLETIER, C.; WEBB, G. I.; PETITJEAN, F. Temporal convolutional neural network for the classification of satellite image time series. \textbf{Remote Sensing}, v.~11, n.~5, art. 523, 2019.
+
+\bibitem[RUGGIERO(2019)]{ruggiero2019} RUGGIERO, P. G. C. \textbf{Impacts of conservation policies and electoral cycles on protected areas and forest cover in the Brazilian Atlantic Forest}. 2019. Tese (Doutorado) --- Instituto de Biociências, Universidade de São Paulo, São Paulo, 2019. DOI: 10.11606/T.41.2019.tde-13122018-104400.
+
+\bibitem[SILVA et~al.(2020)]{silva2020} SILVA, C. H. L. \textit{et al}. Benchmark maps of 33 years of secondary forest age for Brazil. \textbf{Scientific Data}, v.~7, 2020. DOI: 10.1038/s41597-020-00600-4.
+
+\bibitem[SILVA FILHO et~al.(2024)]{silvafilho2024} SILVA FILHO, P. F. F. \textit{et al}. Mapping the Brazilian savanna's natural vegetation: a SAR-optical uncertainty-aware deep learning approach. \textbf{ISPRS Journal of Photogrammetry and Remote Sensing}, 2024. DOI: 10.1016/j.isprsjprs.2024.09.019.
+
+\bibitem[SIMÕES et~al.(2021)]{simoes2021} SIMÕES, R. \textit{et al}. Satellite image time series analysis for big Earth observation data. \textbf{Remote Sensing}, v.~13, n.~13, art. 2428, 2021.
+
+% Fonte: https://www.car.gov.br/ (título da página); https://www.gov.br/car/pt-br/assuntos/o-que-e-o-sicar ; https://www.gov.br/governodigital/pt-br/infraestrutura-nacional-de-dados/territoriais/bases-e-sistemas/sicar ; https://www.gov.br/gestao/pt-br/assuntos/noticias/2026/dezembro/sicar-federal-amplia-abrangencia-com-a-integracao-do-acre-de-rondonia-e-da-bahia ; acesso 2026-12-06.
+\bibitem[SICAR(s.d.)]{sicar} SISTEMA NACIONAL DE CADASTRO AMBIENTAL RURAL (SICAR). \textbf{Sicar -- Sistema Nacional de Cadastro Ambiental Rural}. \pendente{órgão responsável (nenhuma página lida o nomeia como gestor) e URL exata da consulta pública/downloads de onde os imóveis foram baixados}. Disponível em: \url{https://www.car.gov.br/}. Acesso em: 6 dez. 2026.
+
+\bibitem[SOUZA JR. et~al.(2020)]{souza2020} SOUZA JR., C. M. \textit{et al}. Reconstructing three decades of land use and land cover changes in Brazilian biomes with Landsat archive and Earth Engine. \textbf{Remote Sensing}, v.~12, n.~17, art. 2735, 2020.
+
+\bibitem[SPINNATO; LANDI(2026)]{spinnato2026pyrregular} SPINNATO, F.; LANDI, C. PYRREGULAR: a unified framework for irregular time series, with classification benchmarks. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=qetBM8nLkf}. Acesso em: 4 nov. 2026.
+
+\bibitem[TORRES et~al.(2012)]{torres2012} TORRES, R. \textit{et al}. GMES Sentinel-1 mission. \textbf{Remote Sensing of Environment}, v.~120, p.~9--24, 2012.
+
+\bibitem[TOTO et~al.(2025)]{toto2025} TOTO, R. \textit{et al}. Evidence on scaling forest restoration from the Atlantic Forest Restoration Pact in Brazil. \textbf{Nature Communications}, v.~16, 2025. DOI: 10.1038/s41467-025-59194-3.
+
+\bibitem[VIANI et~al.(2019)]{viani2019} VIANI, R. A. G. \textit{et al}. Lessons learned from the Water Producer Project in the Atlantic Forest, Brazil. \textbf{Forests}, v.~10, n.~11, art. 1031, 2019.
+
+\bibitem[WERNER et~al.(2024)]{werner2024} WERNER, J. P. S. \textit{et al}. Mapping integrated crop--livestock systems using fused Sentinel-2 and PlanetScope time series and deep learning. \textbf{Remote Sensing}, v.~16, n.~8, art. 1421, 2024.
+
+\bibitem[ZHANG et~al.(2023)]{zhang2023} ZHANG, S. \textit{et al}. Mapping the age of subtropical secondary forest using dense Landsat time series data: an ensemble model. \textbf{Remote Sensing}, v.~15, n.~8, art. 2067, 2023.
+
+\bibitem[ZHU; WOODCOCK(2014)]{zhu2014} ZHU, Z.; WOODCOCK, C. E. Continuous change detection and classification of land cover using all available Landsat data. \textbf{Remote Sensing of Environment}, v.~144, p.~152--171, 2014.
+
+\end{thebibliography}
+
+\end{document}
