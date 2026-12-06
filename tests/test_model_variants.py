@@ -119,6 +119,19 @@ def test_none_mode_ignores_doy_and_year():
         assert torch.isfinite(m(b2)).all()
 
 
+def test_none_mode_ignores_date_weights():
+    """Controle negativo: sem data, perturbar year_emb e doy_proj não muda os logits; com `real`, muda."""
+    b = _batch()
+    for mode, changes in (("none", False), ("real", True)):
+        m = _model(date_mode=mode)
+        with torch.no_grad():
+            before = m(b)
+            m.head.year_emb.weight.add_(1.0)
+            m.head.doy_proj.weight.add_(1.0)
+            after = m(b)
+        assert torch.equal(before, after) is (not changes), mode
+
+
 def test_none_mode_keeps_state_dict_keys():
     k_real = set(build_model(_cfg()).state_dict())
     assert set(build_model(_cfg(date_mode="none")).state_dict()) == k_real

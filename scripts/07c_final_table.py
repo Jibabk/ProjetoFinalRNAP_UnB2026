@@ -57,18 +57,28 @@ def main(argv: list[str] | None = None) -> int:
 
     data_cfg = load_config(args.config)
     groups = [_parse_group(g) for g in args.group]
-    loaded, gpus = [], set()
+    loaded, gpus, seen = [], set(), {}
     for name, dirs in groups:
         runs = []
         for d in dirs:
+            key = d.resolve()
+            if key in seen:
+                raise SystemExit(f"run folder {d} appears more than once (groups {seen[key]!r} and {name!r})")
+            seen[key] = name
             cfg = yaml.safe_load((d / "config.yaml").read_text(encoding="utf-8"))
             path = d / f"eval_{args.split}.json"
             if not path.exists():
                 raise SystemExit(f"group {name!r} needs {path} (eval_{args.split}.json)")
             res = _read_json(path)
+            if "gold" not in res:
+                raise SystemExit(f"{path} is missing the key \"gold\"")
             gold = res["gold"]
-            if (d / f"gold_{args.split}.json").exists():
-                gold = _read_json(d / f"gold_{args.split}.json")["gold"]
+            gold_path = d / f"gold_{args.split}.json"
+            if gold_path.exists():
+                gold_res = _read_json(gold_path)
+                if "gold" not in gold_res:
+                    raise SystemExit(f"{gold_path} is missing the key \"gold\"")
+                gold = gold_res["gold"]
             runs.append({"cfg": cfg, "m": res["pixel"]["all"], "gold": gold})
             gpus.add(cfg.get("gpu"))
         if len({r["cfg"]["model"]["name"] for r in runs}) > 1:

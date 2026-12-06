@@ -104,3 +104,30 @@ def test_final_table_rejects_mixed_models_in_group(tmp_path):
         _script().main(_cfg(tmp_path) + ["--group", f"P={a},{b}"])
     assert "mixes models" in str(e.value)
     assert "p_mamba" in str(e.value) and "b3_mean" in str(e.value)
+
+
+def test_final_table_missing_gold_key_is_clear_error(tmp_path):
+    a = _run(tmp_path, "20260101-0000_p", "p_mamba", 0.9, 0.8)
+    res = json.loads((a / "eval_test.json").read_text(encoding="utf-8"))
+    del res["gold"]
+    (a / "eval_test.json").write_text(json.dumps(res), encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        _script().main(_cfg(tmp_path) + ["--group", f"P={a}"])
+    assert "eval_test.json" in str(e.value) and "gold" in str(e.value)
+    b = _run(tmp_path, "20260101-0001_p", "p_mamba", 0.9, 0.8)
+    (b / "gold_test.json").write_text(json.dumps({"split": "test"}), encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        _script().main(_cfg(tmp_path) + ["--group", f"P={b}"])
+    assert "gold_test.json" in str(e.value) and "gold" in str(e.value)
+
+
+def test_final_table_rejects_repeated_folder(tmp_path):
+    a = _run(tmp_path, "20260101-0000_p", "p_mamba", 0.9, 0.8)
+    b = _run(tmp_path, "20260101-0001_b3", "b3_mean", 0.9, 0.8)
+    with pytest.raises(SystemExit) as e:
+        _script().main(_cfg(tmp_path) + ["--group", f"P={a},{a}"])
+    assert "more than once" in str(e.value)
+    with pytest.raises(SystemExit) as e:
+        _script().main(_cfg(tmp_path) + ["--group", f"P={a}", "--group", f"B3={b},{a}"])
+    assert "more than once" in str(e.value)
+    assert not (tmp_path / "tables").exists()

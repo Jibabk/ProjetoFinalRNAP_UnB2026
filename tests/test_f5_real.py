@@ -60,6 +60,7 @@ def test_variants_forward_real_item(name):
     """Cada variante da F5 devolve logits [1, 9, 224, 224] finitos sobre o 1o item de treino de Extrema."""
     mcfg = load_config(f"configs/model/{name}.yaml")
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    torch.manual_seed(2026)
     model = build_model(mcfg).to(dev).eval()
     ds = TokenDataset(dcfg, "train", aoi="extrema", annual=True)
     item = next(iter(DataLoader(ds, batch_size=1, shuffle=False)))
@@ -119,6 +120,7 @@ def test_f5_runs_have_required_files():
         assert (d / "pred_test").is_dir(), f"{name} lacks pred_test/"
         cfg = _config(name)
         assert cfg["seed"] == seed, name
+        assert cfg["train"]["seed"] == seed, name
         assert cfg["git_dirty"] is False, name
         assert cfg.get("git_commit"), name
     for name in (F5_APP_REPORT, F5_ONSET_K):
