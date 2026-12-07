@@ -18,6 +18,10 @@ paths:
   labels: data/labels/mapbiomas_c11
   splits: data/splits/recortes.csv
   gold: data/gold/pontos_referencia.csv
+  gold_blind: data/gold/pontos_referencia_cego.csv     # cópia cega que o aluno interpreta (ids B001..., sem estrato)
+  gold_blind_map: data/gold/mapa_ids_cego.csv          # id_cego -> id_original
+  gold_kml: data/gold/pontos_referencia_cego.kml       # marcadores cegos para o Google Earth Pro
+  gold_chips: outputs/gold_fichas                      # fichas RGB anuais dos pontos cegos (não versionado)
 
 # Imagens: BDC S2-16D-2 (PLANO §3.2)
 bdc:
