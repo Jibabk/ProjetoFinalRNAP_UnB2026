@@ -38,7 +38,7 @@ Cerca de 75 segundos por slide, num ritmo de ~140 palavras por minuto. Os númer
 >
 > Repare que o eixo começa em 0,78, então a diferença parece maior do que é. Nas duas métricas, acurácia balanceada e F1 da floresta, a distância entre P e B3 é menor que a soma dos desvios. Ou seja, **eles empatam**, e a minha hipótese, de que o temporal melhora o mapa, **não se confirmou**.
 >
-> À direita, o mapa de 2025 previsto pelo modelo ao lado do MapBiomas *[apontar]*. Visualmente o padrão é parecido, só mais suave.
+> À direita, o mapa de 2025 previsto pelo modelo ao lado do MapBiomas *[apontar]*.
 >
 > Duas ressalvas importantes. Primeiro *[apontar o quadro vermelho]*: o teste também usa o MapBiomas como rótulo. Então eu meço o quanto o modelo concorda com o MapBiomas numa área nova, não a acurácia em campo. Segundo *[apontar a nota cinza]*: as outras baselines rodaram com uma semente só, então não tiro conclusão delas, nem para cima nem para baixo.
 

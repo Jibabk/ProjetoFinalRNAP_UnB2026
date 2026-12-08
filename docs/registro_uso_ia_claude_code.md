@@ -744,4 +744,4 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - O que a IA fez: criou `slides/roteiro_fala.md`, com a fala de cada um dos 4 slides (~75 s cada), indicações de onde apontar e respostas curtas a perguntas prováveis.
 - Resultado: `slides/roteiro_fala.md`, sem commit. Os números falados são os mesmos dos slides; nenhum número novo.
 - Verificação humana: a preencher pelo aluno
-- Limitações/erros: o tempo foi estimado pela contagem de palavras, não cronometrado. A frase "o padrão é parecido, só mais suave", sobre o mapa de 2025, é uma leitura visual da figura feita pela IA, não uma métrica.
+- Limitações/erros: o tempo foi estimado pela contagem de palavras, não cronometrado.
