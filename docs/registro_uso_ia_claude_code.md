@@ -763,3 +763,12 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Resultado: 447 testes passando (`-m "not network and not gpu"`). `CHECK complete=37/37 errors=0`. Dos 37 pontos sorteados e rotulados, 35 caem no split test e 2 no val; 25 dos do test têm algum ano 0 ou 1. A concordância entre Google Earth e IA foi de 141 em 146 pares válidos; as 5 divergências estão em B069 (4 anos) e B001 (1 ano). Não houve merge nem `07 --gold`, que aguardam a revisão do aluno e o commit.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros: a concordância compara duas interpretações feitas pela IA, não a verdade de campo; muitos anos ficaram −1 nas duas fontes (só 146 dos 333 pares são válidos); o `configs/data.yaml` aponta para `data/gold/`, que não existe nesta máquina, por isso foi criada a cópia `configs/data_gold50.yaml`, que aponta para `data/gold1/`; as mudanças ainda não têm commit.
+
+### [2026-12-07] Avaliação nos 37 pontos de referência da amostra
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: fazer o commit; o aluno informou que revisou e aprovou os pontos.
+- O que a IA fez: trocou a `fonte` em `montar_cego_ge.py` para "IA-GoogleEarth revisado pelo aluno 2026-12-07" e regenerou o CSV cego; fez o commit `d2aac9a` na branch `gold-ge-50`; rodou `03c --step merge --sample`, que gravou `data/gold1/pontos_referencia_50.csv`; rodou `07_evaluate.py --gold --split test` com `--from-eval` sobre as 10 rodadas da tabela final da F5 e `07c_final_table.py` com os mesmos grupos, todos com `configs/data_gold50.yaml`. Logs em `outputs/logs/f6_gold50_eval_test.log` e `f6_final_gold50_test.log`.
+- Resultado: `gold_test.json` gravado em cada rodada, com o commit `d2aac9a` e `git_dirty` False. Tabelas novas em `outputs/tables/f6_gold50_test.md` e `f6_final_gold50_test.md`; as tabelas da F5 não mudaram. São n = 192 pares ponto-ano com 0 ou 1, 73 do estrato ganho e 17 pontos completos para a métrica de início. Todas as rodadas são da RTX 5050.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o n é pequeno (192 pares, só 17 pontos na métrica de início), e o desvio entre sementes do p_mamba nos pontos é grande; a ordem dos modelos nos pontos difere da ordem por pixel contra o MapBiomas; os rótulos vêm do Google Earth interpretado pela IA, com a revisão do aluno; só o split test foi avaliado (o val tem só 2 pontos da amostra).
