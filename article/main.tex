@@ -36,7 +36,7 @@
 
 \author{\IEEEauthorblockN{Jean Bueno Karia}
 \IEEEauthorblockA{\textit{Matrícula: 211055290} \\
-\textit{Redes Neurais e Aprendizado Profundo, 2026/2 --- Prof. Díbio}\\
+\textit{Redes Neurais e Aprendizado Profundo, 2026/2, Turma 01 --- Prof. Díbio}\\
 \textit{Departamento de Ciência da Computação (CiC)} \\
 \textit{Universidade de Brasília (UnB)}\\
 Brasília, Brasil \\
@@ -83,7 +83,7 @@ Para este trabalho, o ponto central é que cada amostra é um conjunto de modali
 
 \subsection{Outros trabalhos da ICLR 2026}
 
-O MambaSL~\citep{jung2026mambasl} adapta um modelo de espaço de estados seletivo~\citep{gu2023mamba} de uma única camada à classificação de séries temporais e alcança o estado da arte nos 30 conjuntos do UEA, mas não foi avaliado com dados de satélite e classifica a série inteira, enquanto aqui é preciso uma saída por ano. O PYRREGULAR~\citep{spinnato2026pyrregular} propõe um formato unificado e 34 bases para a classificação de séries temporais irregulares, como as séries ópticas com datas perdidas por nuvens. Os dois fundamentaram a cabeça temporal. O SelvaBox~\citep{baudchon2026selvabox}, com mais de 83 mil copas de árvores tropicais anotadas em imagens de drone, é uma possível fonte de validação em trabalhos futuros.
+O MambaSL~\citep{jung2026mambasl} adapta um modelo de espaço de estados seletivo~\citep{gu2023mamba} de uma única camada à classificação de séries temporais e alcança o estado da arte nos 30 conjuntos do UEA, mas não foi avaliado com dados de satélite e classifica a série inteira, enquanto aqui é preciso uma saída por ano. O PYRREGULAR~\citep{spinnato2026pyrregular} propõe um formato unificado e 34 bases para a classificação de séries temporais irregulares, como as séries ópticas com datas perdidas por nuvens. Os dois fundamentaram a cabeça temporal. O SelvaBox~\citep{baudchon2026selvabox}, com mais de 83 mil copas de árvores tropicais anotadas em imagens de drone, é uma possível fonte de validação de campo em trabalhos futuros.
 % Números de literatura (roteiro): 30 conjuntos do UEA (MambaSL), 34 bases (PYRREGULAR), 83 mil copas (SelvaBox).
 
 \subsection{Aprendizado profundo para séries temporais de imagens}
@@ -148,6 +148,8 @@ As APPs vêm do Sistema Nacional de Cadastro Ambiental Rural (SICAR)~\citep{sica
 
 % =====================================================================
 \section{Método}\label{sec:metodo}
+
+O código, os arquivos de configuração e os \textit{scripts} que geram as tabelas e as figuras estão em \url{https://github.com/Jibabk/ProjetoFinalRNAP_UnB2026}.
 
 \subsection{Definição do problema}
 
@@ -440,7 +442,7 @@ O acerto do ano de início e a idade não foram avaliados: nenhum dos 17 pontos 
 % =====================================================================
 \section{Conclusão}\label{sec:conclusao}
 
-Este trabalho implementou de ponta a ponta o TerraFM-Temporal, do cubo Sentinel-2 do BDC até a fração de floresta da APP de cada imóvel do CAR nas Posses. Contra o MapBiomas, e com três sementes, P empatou com o TerraFM aplicado data a data dentro do desvio entre sementes, e a H1 não se confirmou; as baselines B1 e B2, o P-LTAE e as ablações têm uma só rodada e não permitem conclusões. As métricas por pixel medem a concordância com o MapBiomas. Nos pontos de referência, P e B3 também empataram, e o MapBiomas divergiu da referência no mesmo nível que P, mas a amostra é pequena demais para conclusões, e o acerto do ano de início continua sem medida. Os próximos passos são completar e ampliar os pontos de referência, de preferência com verificação em campo, rodar mais sementes para as baselines e as ablações e incluir o Sentinel-1 de outra fonte.
+Este trabalho implementou de ponta a ponta o TerraFM-Temporal, do cubo Sentinel-2 do BDC até a fração de floresta da APP de cada imóvel do CAR nas Posses. O objetivo de construir e avaliar o \textit{pipeline} de ponta a ponta foi atingido; a inovação, a cabeça temporal, não superou o TerraFM aplicado data a data contra o MapBiomas. Contra o MapBiomas, e com três sementes, P empatou com o TerraFM aplicado data a data dentro do desvio entre sementes, e a H1 não se confirmou; as baselines B1 e B2, o P-LTAE e as ablações têm uma só rodada e não permitem conclusões. As métricas por pixel medem a concordância com o MapBiomas. Nos pontos de referência, P e B3 também empataram, e o MapBiomas divergiu da referência no mesmo nível que P, mas a amostra é pequena demais para conclusões, e o acerto do ano de início continua sem medida. Os próximos passos são completar e ampliar os pontos de referência, de preferência com verificação em campo, rodar mais sementes para as baselines e as ablações e incluir o Sentinel-1 de outra fonte.
 
 % =====================================================================
 \section*{Uso de Ferramentas de Inteligência Artificial}\label{sec:uso_ia}
