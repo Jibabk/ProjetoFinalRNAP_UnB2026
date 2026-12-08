@@ -48,12 +48,14 @@ def blind_kml(blind: pd.DataFrame) -> str:
             f"<name>pontos_referencia_cego</name>{pms}</Document></kml>\n")
 
 
-def check_blind(blind: pd.DataFrame, mapping: pd.DataFrame, gold: pd.DataFrame, years: list[int]) -> dict:
+def check_blind(blind: pd.DataFrame, mapping: pd.DataFrame, gold: pd.DataFrame, years: list[int],
+                sample: set[str] | None = None) -> dict:
     """Confere o CSV cego contra o mapa e o CSV original.
 
     Erros: id ausente ou fora do mapa; coordenada diferente da do ponto original; valor fora de {1,0,-1};
     linha completa (os anos todos preenchidos) sem ``fonte``. Linhas parciais não são erro, só não contam
-    como completas. Devolve ``{"errors": [...], "n_complete": int, "n_total": int}``.
+    como completas. Com ``sample`` (ids cegos da amostra, PLANO §3.4), ``n_complete`` e ``n_total`` contam só esses ids cegos.
+    Devolve ``{"errors": [...], "n_complete": int, "n_total": int}``.
     """
     yc = _ycols(years)
     errors: list[str] = []
@@ -80,28 +82,37 @@ def check_blind(blind: pd.DataFrame, mapping: pd.DataFrame, gold: pd.DataFrame, 
         if row.notna().all():
             if pd.isna(blind["fonte"].iloc[k]) or str(blind["fonte"].iloc[k]).strip() == "":
                 errors.append(f"{i}: complete row without fonte")
-            else:
+            elif sample is None or i in sample:
                 n_complete += 1
-    return {"errors": errors, "n_complete": n_complete, "n_total": len(mapping)}
+    n_total = len(mapping) if sample is None else len(sample)
+    return {"errors": errors, "n_complete": n_complete, "n_total": n_total}
 
 
-def merge_blind(blind: pd.DataFrame, mapping: pd.DataFrame, gold: pd.DataFrame, years: list[int]) -> pd.DataFrame:
+def merge_blind(blind: pd.DataFrame, mapping: pd.DataFrame, gold: pd.DataFrame, years: list[int],
+                sample: set[str] | None = None) -> pd.DataFrame:
     """Copia anos e ``fonte`` do CSV cego para o original, pelo ``id_original``; mantém ``estrato`` e ``obs``.
 
     Recusa (``ValueError``) se houver erro de conferência, linha incompleta ou se o original já tiver algum ano preenchido.
+    Com ``sample`` (ids cegos da amostra, PLANO §3.4), exige completos só esses ids cegos e copia só eles; os demais pontos ficam
+    sem anos e com a ``fonte`` original.
     """
     yc = _ycols(years)
-    r = check_blind(blind, mapping, gold, years)
+    r = check_blind(blind, mapping, gold, years, sample)
     if r["errors"]:
         raise ValueError("blind CSV has errors: " + "; ".join(r["errors"]))
     if r["n_complete"] < r["n_total"]:
         raise ValueError(f"blind CSV incomplete: {r['n_complete']}/{r['n_total']} points")
     if gold[yc].apply(pd.to_numeric, errors="coerce").notna().any().any():
         raise ValueError("gold CSV already has labels; refusing to overwrite")
+    if sample is not None:
+        missing = sorted(set(sample) - set(mapping["id_cego"]))
+        if missing:
+            raise ValueError("sample ids not in mapping: " + ", ".join(missing))
+        blind = blind[blind["id"].isin(sample)]
     src = blind.assign(id=blind["id"].map(dict(zip(mapping["id_cego"], mapping["id_original"])))).set_index("id")
     out = gold.copy()
     out["fonte"] = out["fonte"].astype(object)
     for c in yc:
         out[c] = out["id"].map(pd.to_numeric(src[c])).astype("Int8")
-    out["fonte"] = out["id"].map(src["fonte"])
+    out["fonte"] = out["id"].map(src["fonte"]).where(out["id"].isin(src.index), out["fonte"])
     return out

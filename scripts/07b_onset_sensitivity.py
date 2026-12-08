@@ -21,7 +21,7 @@ import yaml
 import zarr
 
 from terrafm_temporal.data.tiling import Grid
-from terrafm_temporal.evaluate import gold_metrics, point_pixels
+from terrafm_temporal.evaluate import gold_eval_path, gold_metrics, point_pixels
 from terrafm_temporal.postprocess import onset_year
 from terrafm_temporal.utils import load_config, make_run_dir, repo_path
 
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     rec = pd.read_csv(repo_path(data_cfg["paths"]["splits"]))
     rec = rec[rec["split"] == args.split]
     ids = list(rec["recorte_id"])
-    gold_path = repo_path(data_cfg["paths"]["gold"])
+    gold_path = gold_eval_path(data_cfg)
     points = point_pixels(pd.read_csv(gold_path), Grid.from_config(data_cfg), rec) if gold_path.exists() else None
 
     results = {}

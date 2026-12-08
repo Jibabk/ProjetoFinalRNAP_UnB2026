@@ -166,3 +166,57 @@ def test_script_kml_check_merge(tmp_path, capsys):
     g = pd.read_csv(paths["gold"])
     assert g.set_index("id").loc["P003", "y2025"] == 1
     assert s.main(["--config", str(cfg), "--step", "merge"]) == 1   # já preenchido: recusa
+
+
+# ---------------------------------------------------------------------------- amostra (PLANO §3.4, 2026-12-07)
+
+def test_check_with_ids_counts_only_the_sample():
+    b = _blind()
+    b.loc[2, YC] = np.nan
+    b.loc[2, "fonte"] = None
+    r = check_blind(b, _mapping(), _gold(), Y, sample={"B001", "B002"})
+    assert r["errors"] == [] and r["n_complete"] == 2 and r["n_total"] == 2
+
+
+def test_merge_with_ids_copies_only_the_sample():
+    b = _blind()
+    b.loc[2, YC] = np.nan
+    b.loc[2, "fonte"] = None
+    out = merge_blind(b, _mapping(), _gold(), Y, sample={"B001", "B002"}).set_index("id")
+    assert int(out.loc["P003", "y2017"]) == 1 and out.loc["P001", "fonte"] == "GEP+BDC"
+    assert out.loc["P002", YC].isna().all() and pd.isna(out.loc["P002", "fonte"])
+
+
+def test_merge_with_ids_copies_nothing_outside_the_sample():
+    out = merge_blind(_blind(), _mapping(), _gold(), Y, sample={"B001"}).set_index("id")
+    assert out.loc[["P001", "P002"], YC].isna().all().all() and int(out.loc["P003", "y2025"]) == 1
+
+
+def test_merge_with_ids_refuses_incomplete_sample_point():
+    b = _blind()
+    b.loc[1, "y2020"] = np.nan
+    with pytest.raises(ValueError, match="incomplete"):
+        merge_blind(b, _mapping(), _gold(), Y, sample={"B001", "B002"})
+
+
+def test_script_sample_check_merge(tmp_path, capsys):
+    s = _load_script()
+    cfg, paths = _cfg(tmp_path)
+    b = _blind()
+    b.loc[2, YC] = np.nan
+    b.loc[2, "fonte"] = None
+    _blind(filled=False).to_csv(paths["gold_blind"], index=False, encoding="utf-8-sig")
+    paths.update({"gold_sample": str(tmp_path / "amostra.txt"), "gold_sample_blind": str(tmp_path / "cego_ge.csv"),
+                  "gold_eval": str(tmp_path / "gold_amostra.csv")})
+    (tmp_path / "amostra.txt").write_text("B001\nB002\n", encoding="utf-8")
+    b.to_csv(paths["gold_sample_blind"], index=False, encoding="utf-8-sig")
+    cfg.write_text(yaml.safe_dump({"paths": paths}), encoding="utf-8")
+    assert s.main(["--config", str(cfg), "--step", "check", "--sample"]) == 0
+    assert "CHECK complete=2/2 errors=0" in capsys.readouterr().out
+    assert s.main(["--config", str(cfg), "--step", "merge", "--sample"]) == 0
+    assert "MERGED n=3" in capsys.readouterr().out
+    g = pd.read_csv(paths["gold_eval"]).set_index("id")
+    assert int(g.loc["P003", "y2025"]) == 1 and g.loc["P002", YC].isna().all()
+    assert pd.read_csv(paths["gold"])[YC].isna().all().all()          # o CSV original não muda
+    assert s.main(["--config", str(cfg), "--step", "merge", "--sample"]) == 1   # saída já existe: recusa
+    assert "exists" in capsys.readouterr().out
