@@ -1,8 +1,9 @@
-\begin{table}[htbp]
+\begin{table*}[t]
 \centering
 \small
 \caption{Indicador por imóvel do CAR em 2025: erro absoluto médio de F e concordância do alerta de APP para três limiares. Máquina: NVIDIA GeForce RTX 5050.}
 \label{tab:app}
+\fittable{%
 \begin{tabular}{llrrrrrr}
 \hline
 modelo & rodada & mae\_F & agree\_0.5 & agree\_0.7 & agree\_0.9 & alertas\_modelo\_0.7 & alertas\_ref\_0.7 \\
@@ -22,4 +23,5 @@ p\_mamba\_a1\_nodate & 20261204-1822\_p\_mamba\_a1\_nodate & 0,1685 & 0,8676 & 0
 p\_mamba\_a3\_keep & 20261204-1833\_p\_mamba\_a3\_keep & 0,2379 & 0,7500 & 0,8235 & 0,8971 & 53 & 63 \\
 \hline
 \end{tabular}
-\end{table}
+}
+\end{table*}

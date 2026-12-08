@@ -65,17 +65,29 @@ def _machine(rows: list[dict[str, str]], note: str) -> str:
     raise ValueError("machine not found: no 'máquina: ...' in the footer and no unique 'maquina' column")
 
 
-def md_to_tex(rows: list[dict[str, str]], columns: list[str], caption: str, label: str, note: str = "") -> str:
-    """Ambiente ``table`` com ``tabular``; a máquina entra no fim da legenda."""
+def md_to_tex(rows: list[dict[str, str]], columns: list[str], caption: str, label: str, note: str = "",
+              fit: bool = False, wide: bool = False) -> str:
+    """Ambiente ``table`` com ``tabular``; a máquina entra no fim da legenda.
+
+    Com ``fit``, o ``tabular`` vai dentro de ``\\fittable{...}`` (macro do preâmbulo do artigo), que só
+    reduz a tabela quando ela passa da largura da coluna. Com ``wide``, o ambiente é ``table*`` (as duas
+    colunas, no topo de uma página seguinte); ali a largura de referência do ``fit`` é a da página.
+    """
     machine = _machine(rows, note)
     align = "".join("l" if c in ("modelo", "rodada") else "r" for c in columns)
-    out = ["\\begin{table}[htbp]", "\\centering", "\\small",
-           f"\\caption{{{caption} Máquina: {_escape(machine)}.}}", f"\\label{{{label}}}",
-           f"\\begin{{tabular}}{{{align}}}", "\\hline",
-           " & ".join(_escape(c) for c in columns) + " \\\\", "\\hline"]
+    env = "table*" if wide else "table"
+    out = [f"\\begin{{{env}}}" + ("[t]" if wide else "[htbp]"), "\\centering", "\\small",
+           f"\\caption{{{caption} Máquina: {_escape(machine)}.}}", f"\\label{{{label}}}"]
+    if fit:
+        out.append("\\fittable{%")
+    out += [f"\\begin{{tabular}}{{{align}}}", "\\hline",
+            " & ".join(_escape(c) for c in columns) + " \\\\", "\\hline"]
     for r in rows:
         out.append(" & ".join(_cell(r[c]) for c in columns) + " \\\\")
-    out += ["\\hline", "\\end{tabular}", "\\end{table}"]
+    out += ["\\hline", "\\end{tabular}"]
+    if fit:
+        out.append("}")
+    out.append(f"\\end{{{env}}}")
     return "\n".join(out) + "\n"
 
 
@@ -94,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     for t in cfg["tables"]:
         src = tables_dir / t["md"]
         tex = md_to_tex(read_md_table(src), t["columns"], t["caption"], "tab:" + t["tex"].removesuffix(".tex"),
-                        note=read_md_note(src))
+                        note=read_md_note(src), fit=bool(t.get("fit", False)),
+                        wide=bool(t.get("wide", False)))
         (out_tables / t["tex"]).write_text(tex, encoding="utf-8", newline="\n")
         print(f"TABLE {t['tex']}")
     for name in cfg["figures"]:

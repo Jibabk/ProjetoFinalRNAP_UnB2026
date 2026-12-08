@@ -9,14 +9,18 @@ tables:
     tex: final_test.tex
     columns: [modelo, n_sementes, bal_acc, f1_forest]
     caption: "Desempenho no conjunto de teste (Posses) por modelo; média e desvio padrão entre sementes quando há mais de uma."
+    fit: true   # \fittable (preâmbulo do artigo): reduz só se passar da largura da coluna
   - md: f5_ablations_test.md
     tex: ablations_test.tex
     columns: [modelo, bal_acc, f1_forest]
     caption: "Ablações no conjunto de teste (Posses), uma rodada por variante."
+    fit: true
   - md: f5_app.md
     tex: app.tex
     columns: [modelo, rodada, mae_F, agree_0.5, agree_0.7, agree_0.9, alertas_modelo_0.7, alertas_ref_0.7]
     caption: "Indicador por imóvel do CAR em 2025: erro absoluto médio de F e concordância do alerta de APP para três limiares."
+    wide: true  # table*: ocupa as duas colunas, no topo de uma página seguinte
+    fit: true
 
 figures:
   - fig_maps_2017.png
