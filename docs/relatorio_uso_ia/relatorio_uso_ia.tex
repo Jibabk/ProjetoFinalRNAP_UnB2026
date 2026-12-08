@@ -1,0 +1,79 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{url}
+% Marcador de pendências: tudo em vermelho deve ser preenchido/removido antes da entrega.
+\newcommand{\pendente}[1]{\textcolor{red}{[#1]}}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries Relatório de Uso de Inteligência Artificial --- Projeto 2 (TerraFM-Temporal)}\\[2pt]
+Jean Bueno Karia (Matrícula 211055290) --- Redes Neurais e Aprendizado Profundo, 2026/2, Turma 01 --- Prof. Díbio, CiC/UnB
+\end{center}
+
+Fonte: o registro \texttt{docs/registro\_uso\_ia\_claude\_code.md} do repositório (\url{https://github.com/Jibabk/ProjetoFinalRNAP_UnB2026}), com 37 entradas de 2026-11-25 a 2026-12-07. As datas entre parênteses indicam as entradas que sustentam cada afirmação.
+
+\section*{1. Ferramentas e modelos utilizados}
+
+Todas as ferramentas são da Anthropic. O trabalho rodou numa GTX 1650 (Windows) e, a partir de 2026-12-04, também numa RTX 5050 (WSL2).
+
+{\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}p{8.4cm}>{\raggedright\arraybackslash}p{2.8cm}@{}}
+\toprule
+Ferramenta / modelo & Papel e uso & Entradas \\
+\midrule
+Claude Code (extensão do VS Code), modelo \texttt{claude-opus-5-5} & Sessão principal e agente \texttt{orchestrator}: planos, despacho de subagentes, comandos longos, commits e PRs. Todas as etapas. & todas \\
+Subagentes \texttt{sonnet} (Claude Sonnet 5.5, pelo \textit{Co-Authored-By} dos commits) & Implementadores \texttt{geo-data}, \texttt{model-engineer} e \texttt{general-purpose}; revisores por tarefa; auditor \texttt{results-auditor}. F0 a F5. & 2026-11-25, 12-03 \\
+Subagentes \texttt{opus} & Revisões finais das branches; Tarefa 2 da F3. & 11-25, 12-02, 12-03 \\
+Subagente \texttt{web-fetch} (alias \texttt{haiku} na F0) & Documentação do Claude Code; PDFs da F0 (sem sucesso); código do L-TAE, PANGAEA, BreizhCrops e temporalCNN (F4). & 2026-11-25, 12-03 \\
+\texttt{claude-sonnet-5-5} e \texttt{claude-haiku-4-5-20251001} & Sessão principal da F1, quando o aluno trocou o modelo. & 2026-12-02 \\
+Claude Haiku 5.5 & Subagente de correção de documentação (commit \texttt{59bade3}, F2). & 2026-12-02 \\
+Ferramenta \texttt{advisor} (modelo não registrado) & Segunda opinião sobre planos e abordagens. & 2026-11-25, 12-03 \\
+Claude in Chrome & Rotulagem dos pontos de referência no histórico do Google Earth Web. & 2026-12-07 \\
+Claude Cowork (projeto ``TCC Jean'') & Sessões com registro à parte, não incorporado aqui. & 2026-12-06 \\
+\bottomrule
+\end{tabular}
+}
+
+O Claude Code usou ainda as skills do plugin superpowers 7.0.2 (\texttt{writing-plans}, \texttt{subagent-driven-development} e outras), a skill \texttt{registro-uso-ia} e a ferramenta \texttt{Monitor}, que acompanha os logs.
+
+\section*{2. Uso por etapa do projeto}
+
+\textbf{Ambiente (F0; 2026-11-25, 12-04).} \emph{Pedido:} configurar agentes e um orquestrador, planejar e executar a F0 e ativar a RTX 5050. \emph{IA:} criou os quatro agentes de \texttt{.claude/agents/}; escreveu o plano da F0, que o orquestrador executou com 20 despachos; baixou os pesos do TerraFM-B e conferiu o sha256; implementou o \texttt{TerraFMEncoder}; na RTX 5050, diagnosticou que a build \texttt{cu126} não roda e montou o \texttt{environment-cu130.yml}. \emph{Aluno:} escolheu os papéis dos agentes, a normalização oficial do TerraFM e as máquinas, e autorizou cada push e merge. Foram decisões da IA: \texttt{sonnet} nos implementadores, uma branch por fase, \texttt{norm=True} e a versão do PyTorch. \emph{Verificação:} \pendente{aluno: o que conferiu na F0}.
+
+\textbf{Dados (F1; 2026-11-25 a 12-04).} \emph{Pedido:} cubos do BDC, rótulos do MapBiomas, APP do SICAR, sub-bacia das Posses e pontos de referência. \emph{IA:} implementou esse pipeline; conduziu o download de Extrema, que parou em três inconsistências do BDC (tipo de dado misto, COG sem CRS, DN negativo); ajudou na autenticação do GEE; testou exutórios; na RTX 5050, recalculou \texttt{data/} e paralelizou o download. \emph{Aluno:} aprovou as políticas para o COG sem CRS e o DN negativo, escolheu os 14 temas de APP e o exutório das Posses e decidiu recalcular os dados em cada máquina. \emph{Verificação:} \pendente{aluno: o que conferiu na F1}.
+
+\textbf{Modelo e experimentos (F2 a F5; 2026-12-02 a 12-06).} \emph{Pedido:} \textit{tokens} do TerraFM-B, o modelo P (Mamba), as baselines B1, B2, B3 e Ref, as ablações, as sementes extras e o relatório por APP. \emph{IA:} escreveu planos e código, rodou extrações, treinos e avaliações em segundo plano e conferiu as tabelas com o \texttt{results-auditor}. Os hiperparâmetros foram escolha da IA, ancorados no plano e no MambaSL, sem varredura, e o aluno os aprovou junto com o plano da F3. \emph{Aluno:} escolheu a máquina de cada fase; não aplicou a regra de corte do §7; aceitou o R7 (alcance da convolução entre anos) e o R9 (predição em fp32); escolheu a leitura (a) da A2 e a opção (a) da sensibilidade do início; pausou e retomou as rodadas. \emph{Verificação:} \pendente{aluno: o que conferiu em F2 a F5}.
+
+\textbf{Pontos de referência (2026-12-03, 12-07).} A IA recusou preencher B001--B010 ``como referência'', porque rótulos dela ou copiados do MapBiomas contaminariam a referência. Depois, interpretou os 200 pontos cegos pelas fichas do BDC, o mesmo dado dos modelos, e rotulou 47 pontos no Google Earth Web pelo Claude in Chrome. \emph{Aluno:} reduziu a amostra de 200 para 50 pontos por sorteio estratificado, liberou as métricas, deixou fora delas os 10 pontos anteriores ao sorteio e revisou e aprovou os rótulos.
+
+\textbf{Escrita (F6; 2026-12-06, 12-07).} \emph{Pedido:} planejar a F6. \emph{IA:} escreveu o plano, com 9 tarefas, pelo qual a IA rascunha o texto e o aluno o revisa e reescreve; fez os ajustes de layout pedidos; levou ao artigo os resultados nos pontos de referência, com auditoria; montou os 4 slides e o roteiro de fala; redigiu este relatório. \emph{Aluno:} decidiu escrever sem os pontos de referência (depois incluídos), em português, no Overleaf, com a IA rascunhando, e aprovou as 4 figuras propostas pela IA. \emph{Verificação:} \pendente{aluno: o que revisou e reescreveu no artigo, nos slides e neste relatório}.
+
+\section*{3. Verificação e responsabilidade}
+
+A verificação registrada tem quatro camadas: nos planos de F0 a F5, executados pelo orquestrador, cada tarefa teve implementador e revisor, e cada branch, revisão final em \texttt{opus}; a suíte de testes rodou antes dos PRs de F1 a F5; toda rodada grava configuração, semente, commit e \texttt{git\_dirty}, e o \texttt{results-auditor} conferiu os números contra \texttt{outputs/}; o teste \texttt{test\_paper\_numbers} exige que todo decimal com três ou mais casas e todo nome de rodada do artigo e deste relatório venham de \texttt{outputs/tables/}. As sessões fora desses planos, como as de 2026-12-07, não tiveram revisor por tarefa. Ela pegou erros reais: logits NaN na predição em fp16 (R9), avaliações da F4 com a árvore suja, uma contagem de avisos \texttt{WARN neg} (50 em vez de 61) e a descrição errada que a IA deu ao aluno da coluna de início.
+
+Declaração do aluno: o aluno revisou os planos, os rótulos dos pontos de referência e o texto, mas não revisou o código linha a linha. \pendente{aluno: completar o que mais conferiu, aceitou, alterou ou descartou}
+
+\section*{4. Limitações observadas}
+
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item O \texttt{web-fetch} não leu os PDFs da Embrapa e do PCJ, e parte de uma resposta dele veio resumida (2026-11-25).
+\item A primeira extração dos \textit{tokens} travou sem causa identificada e levou cerca de 27 minutos para ser notada (2026-12-02).
+\item O controle de permissões negou à IA um \texttt{curl -k}, que desliga o TLS, e o \texttt{conda init} (2026-11-25, 12-04).
+\item As estimativas de tempo dadas durante os treinos eram aproximações (2026-12-03).
+\item Os rótulos dos pontos são interpretação visual da IA, revisada pelo aluno; a concordância entre Google Earth e fichas do BDC compara duas interpretações da IA (2026-12-07).
+\item A IA não compilou nenhum PDF: não há LaTeX nas máquinas (2026-12-07).
+\item O registro das sessões do Claude Cowork não foi incorporado a este relatório.
+\end{itemize}
+
+\end{document}
