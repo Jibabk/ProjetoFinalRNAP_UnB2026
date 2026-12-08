@@ -435,7 +435,7 @@ O trabalho executado diverge do roteiro em dez pontos:
 \item foram interpretados 37 dos 50 pontos de uma amostra sorteada, e não os cerca de 200 previstos, com o Google Earth Web interpretado por IA e revisado pelo aluno; os pontos servem só para a avaliação, e não houve o treino \textit{weak-to-gold};
 \item a unidade de APP é o imóvel do CAR (SICAR), e não o polígono do contrato;
 \item não foram feitos o teste de transferência para Joanópolis e Nazaré Paulista, a comparação com LandTrendr e CCDC~\citep{kennedy2010,zhu2014} nem a segmentação com \texttt{ruptures}; a B1 é o limiar de NDVI ou NBR;
-\item não há intervalos de confiança das áreas, como os de \citet{olofsson2014};
+\item não há intervalos de confiança das áreas;
 \item a idade das florestas anteriores a 2017 não foi estimada com o mapa de \citet{silva2020};
 \item a GPU foi a NVIDIA GeForce RTX 5050 de 8~GB, no WSL2, e não a RTX 2070.
 \end{enumerate}
@@ -457,7 +457,7 @@ Este trabalho implementou de ponta a ponta o TerraFM-Temporal, do cubo Sentinel-
 % =====================================================================
 \section*{Uso de Ferramentas de Inteligência Artificial}\label{sec:uso_ia}
 
-Este trabalho usou ferramentas de inteligência artificial generativa \pendente{confirmar a lista: Claude Code no VS Code e Claude Cowork, com os modelos exibidos em cada sessão} no planejamento, na escrita do código, na execução dos experimentos, na interpretação dos pontos de referência, revisada pelo aluno, e na redação. A IA rascunhou o texto deste artigo, e o aluno o revisa e o reescreve. Todo número de resultado foi copiado das tabelas geradas pelos scripts do repositório, e nenhum foi estimado pela IA. O uso de IA, sessão a sessão, está descrito no relatório de uso de IA entregue à parte. \pendente{o aluno confirma este parágrafo e as etapas em que revisou o texto e o código}
+Este trabalho usou ferramentas de inteligência artificial generativa da Anthropic, o Claude Code (na extensão do VS Code), o Claude Cowork e o Claude in Chrome, no planejamento, na escrita do código, na execução dos experimentos, na interpretação dos pontos de referência, revisada pelo aluno, e na redação. A IA rascunhou o texto deste artigo, e o aluno o revisa e o reescreve. Todo número de resultado foi copiado das tabelas geradas pelos scripts do repositório, e nenhum foi estimado pela IA. O uso de IA, sessão a sessão, está descrito no relatório de uso de IA entregue à parte. O aluno aprovou cada plano de fase, revisou e aprovou os rótulos dos pontos de referência e revisou e reescreveu o texto deste artigo. O código não foi revisado linha a linha pelo aluno: foi conferido por agentes revisores e pelos testes automatizados do repositório.
 
 % =====================================================================
 \renewcommand{\refname}{Referências}
@@ -472,8 +472,6 @@ Este trabalho usou ferramentas de inteligência artificial generativa \pendente{
 
 \bibitem[CARON et~al.(2021)]{caron2021} CARON, M. \textit{et al}. Emerging properties in self-supervised vision transformers. In: IEEE/CVF INTERNATIONAL CONFERENCE ON COMPUTER VISION (ICCV), 2021. \textbf{Proceedings} [...]. [\textit{S.~l.}]: IEEE, 2021. p.~9650--9660.
 
-\bibitem[COMITÊS PCJ({[s.d.]})]{pcj_conservador} COMITÊS PCJ. \textbf{Programa Conservador das Águas}: Extrema-MG. [\textit{S.~l.}], [s.d.]. Disponível em: \url{https://www.comitespcj.org.br/images/Download/Programa-Conservador-Aguas_Extrema-MG.pdf}. Acesso em: 4 nov. 2026.
-
 \bibitem[DANISH et~al.(2026)]{danish2026terrafm} DANISH, M. S.; MUNIR, M. A.; SHAH, S. R. A.; KHAN, M. H.; ANWER, R. M.; LAAKSONEN, J.; KHAN, F. S.; KHAN, S. TerraFM: a scalable foundation model for unified multisensor Earth observation. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 14., 2026, Rio de Janeiro. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2026. Disponível em: \url{https://openreview.net/forum?id=cBxuzdUDNx}. Código: \url{https://github.com/mbzuai-oryx/TerraFM}. Acesso em: 4 nov. 2026.
 
 \bibitem[DOSOVITSKIY et~al.(2021)]{dosovitskiy2021} DOSOVITSKIY, A. \textit{et al}. An image is worth 16x16 words: transformers for image recognition at scale. In: INTERNATIONAL CONFERENCE ON LEARNING REPRESENTATIONS, 9., 2021. \textbf{Proceedings} [...]. [\textit{S.~l.}]: ICLR, 2021.
@@ -483,7 +481,7 @@ Este trabalho usou ferramentas de inteligência artificial generativa \pendente{
 % Fonte: https://api.crossref.org/works/10.3390/rs12244033 (via https://doi.org/10.3390/rs12244033 -> https://www.mdpi.com/2072-4292/12/24/4033); acesso 2026-12-06. A página da MDPI respondeu 403; os dados vêm do registro Crossref do DOI.
 \bibitem[FERREIRA et~al.(2020)]{ferreira2020bdc} FERREIRA, K. R. \textit{et al}. Earth observation data cubes for Brazil: requirements, methodology and products. \textbf{Remote Sensing}, v.~12, n.~24, art. 4033, 2020. DOI: 10.3390/rs12244033.
 
-\bibitem[GARNOT; LANDRIEU(2020)]{garnot2020ltae} GARNOT, V. S. F.; LANDRIEU, L. Lightweight temporal self-attention for classifying satellite images time series. In: ADVANCED ANALYTICS AND LEARNING ON TEMPORAL DATA (AALTD), 2020. \textbf{Lecture Notes in Computer Science}. Cham: Springer, 2020. DOI: 10.1007/978-3-030-65742-0\_12.
+\bibitem[GARNOT; LANDRIEU(2020)]{garnot2020ltae} GARNOT, V. S. F.; LANDRIEU, L. Lightweight temporal self-attention for classifying satellite images time series. In: ADVANCED ANALYTICS AND LEARNING ON TEMPORAL DATA (AALTD), 2020. \textbf{Lecture Notes in Computer Science}. Cham: Springer, 2020. p.~171--181. DOI: 10.1007/978-3-030-65742-0\_12.
 
 \bibitem[GU; DAO(2023)]{gu2023mamba} GU, A.; DAO, T. Mamba: linear-time sequence modeling with selective state spaces. \textbf{arXiv}, 2312.00752, 2023.
 
@@ -491,24 +489,28 @@ Este trabalho usou ferramentas de inteligência artificial generativa \pendente{
 
 \bibitem[KENNEDY; YANG; COHEN(2010)]{kennedy2010} KENNEDY, R. E.; YANG, Z.; COHEN, W. B. Detecting trends in forest disturbance and recovery using yearly Landsat time series: 1. LandTrendr --- Temporal segmentation algorithms. \textbf{Remote Sensing of Environment}, v.~114, n.~12, p.~2897--2910, 2010.
 
-\bibitem[MILLER; PELLETIER; WEBB(2024)]{miller2024} MILLER, L.; PELLETIER, C.; WEBB, G. I. Deep learning for satellite image time-series analysis: a review. \textbf{IEEE Geoscience and Remote Sensing Magazine}, 2024. DOI: 10.1109/MGRS.2024.3393010.
+\bibitem[MILLER; PELLETIER; WEBB(2024)]{miller2024} MILLER, L.; PELLETIER, C.; WEBB, G. I. Deep learning for satellite image time-series analysis: a review. \textbf{IEEE Geoscience and Remote Sensing Magazine}, v.~12, n.~3, p.~81--124, 2024. DOI: 10.1109/MGRS.2024.3393010.
 
-\bibitem[OLOFSSON et~al.(2014)]{olofsson2014} OLOFSSON, P. \textit{et al}. Good practices for estimating area and assessing accuracy of land change. \textbf{Remote Sensing of Environment}, v.~148, p.~42--57, 2014.
-
-\bibitem[PASQUARELLA et~al.(2022)]{pasquarella2022} PASQUARELLA, V. J. \textit{et al}. Demystifying LandTrendr and CCDC temporal segmentation. \textbf{International Journal of Applied Earth Observation and Geoinformation}, art. 102806, 2022. DOI: 10.1016/j.jag.2022.102806.
+\bibitem[PASQUARELLA et~al.(2022)]{pasquarella2022} PASQUARELLA, V. J. \textit{et al}. Demystifying LandTrendr and CCDC temporal segmentation. \textbf{International Journal of Applied Earth Observation and Geoinformation}, v.~110, art. 102806, 2022. DOI: 10.1016/j.jag.2022.102806.
 
 \bibitem[PELLETIER; WEBB; PETITJEAN(2019)]{pelletier2019} PELLETIER, C.; WEBB, G. I.; PETITJEAN, F. Temporal convolutional neural network for the classification of satellite image time series. \textbf{Remote Sensing}, v.~11, n.~5, art. 523, 2019.
 
+% Fonte: o próprio PDF (apresentação em 15 lâminas; título na lâmina 1; sem autor nem data no texto; metadado de criação do arquivo: 28/12/2006), hospedado no site dos Comitês PCJ; conferido em 2026-12-07.
+\bibitem[PROJETO\ldots({[2006?]})]{pcj_conservador} PROJETO Conservador das Águas: Lei Municipal 2.100/05. [\textit{S.~l.}], [2006?]. Apresentação. Disponível em: \url{https://www.comitespcj.org.br/images/Download/Programa-Conservador-Aguas_Extrema-MG.pdf}. Acesso em: 7 dez. 2026.
+
 \bibitem[RUGGIERO(2019)]{ruggiero2019} RUGGIERO, P. G. C. \textbf{Impacts of conservation policies and electoral cycles on protected areas and forest cover in the Brazilian Atlantic Forest}. 2019. Tese (Doutorado) --- Instituto de Biociências, Universidade de São Paulo, São Paulo, 2019. DOI: 10.11606/T.41.2019.tde-13122018-104400.
 
-\bibitem[SILVA et~al.(2020)]{silva2020} SILVA, C. H. L. \textit{et al}. Benchmark maps of 33 years of secondary forest age for Brazil. \textbf{Scientific Data}, v.~7, 2020. DOI: 10.1038/s41597-020-00600-4.
+% Fonte: https://www.car.gov.br/ (título da página); https://www.gov.br/car/pt-br/assuntos/o-que-e-o-sicar ; https://www.gov.br/governodigital/pt-br/infraestrutura-nacional-de-dados/territoriais/bases-e-sistemas/sicar ; https://www.gov.br/gestao/pt-br/assuntos/noticias/2026/dezembro/sicar-federal-amplia-abrangencia-com-a-integracao-do-acre-de-rondonia-e-da-bahia ; acesso 2026-12-06. Nenhuma página lida nomeia o órgão gestor; fica o próprio SICAR como autor institucional (decisão do aluno, 2026-12-07).
+% URL de download informada pelo aluno (2026-12-07); página "Consulta Pública". Data de acesso = data do arquivo data/raw/sicar/MG_Extrema_APP.gpkg na RTX 5050 (2026-12-04).
+\bibitem[SICAR(s.d.)]{sicar} SISTEMA NACIONAL DE CADASTRO AMBIENTAL RURAL (SICAR). \textbf{Consulta Pública}: base de downloads do Cadastro Ambiental Rural. [\textit{S.~l.}], [s.d.]. Disponível em: \url{https://consulta.car.gov.br/geoservices}. Acesso em: 4 dez. 2026.
 
-\bibitem[SILVA FILHO et~al.(2024)]{silvafilho2024} SILVA FILHO, P. F. F. \textit{et al}. Mapping the Brazilian savanna's natural vegetation: a SAR-optical uncertainty-aware deep learning approach. \textbf{ISPRS Journal of Photogrammetry and Remote Sensing}, 2024. DOI: 10.1016/j.isprsjprs.2024.09.019.
+% Fonte: Crossref, DOI 10.1016/j.isprsjprs.2024.09.019 (v. 218, p. 405-421); conferido em 2026-12-07.
+\bibitem[SILVA FILHO et~al.(2024)]{silvafilho2024} SILVA FILHO, P. F. F. \textit{et al}. Mapping the Brazilian savanna's natural vegetation: a SAR-optical uncertainty-aware deep learning approach. \textbf{ISPRS Journal of Photogrammetry and Remote Sensing}, v.~218, p.~405--421, 2024. DOI: 10.1016/j.isprsjprs.2024.09.019.
+
+% Fonte: Crossref, DOI 10.1038/s41597-020-00600-4 (primeiro autor Celso H. L. Silva Junior; v. 7, n. 1, art. 269); conferido em 2026-12-07.
+\bibitem[SILVA JUNIOR et~al.(2020)]{silva2020} SILVA JUNIOR, C. H. L. \textit{et al}. Benchmark maps of 33 years of secondary forest age for Brazil. \textbf{Scientific Data}, v.~7, n.~1, art. 269, 2020. DOI: 10.1038/s41597-020-00600-4.
 
 \bibitem[SIMÕES et~al.(2021)]{simoes2021} SIMÕES, R. \textit{et al}. Satellite image time series analysis for big Earth observation data. \textbf{Remote Sensing}, v.~13, n.~13, art. 2428, 2021.
-
-% Fonte: https://www.car.gov.br/ (título da página); https://www.gov.br/car/pt-br/assuntos/o-que-e-o-sicar ; https://www.gov.br/governodigital/pt-br/infraestrutura-nacional-de-dados/territoriais/bases-e-sistemas/sicar ; https://www.gov.br/gestao/pt-br/assuntos/noticias/2026/dezembro/sicar-federal-amplia-abrangencia-com-a-integracao-do-acre-de-rondonia-e-da-bahia ; acesso 2026-12-06.
-\bibitem[SICAR(s.d.)]{sicar} SISTEMA NACIONAL DE CADASTRO AMBIENTAL RURAL (SICAR). \textbf{Sicar -- Sistema Nacional de Cadastro Ambiental Rural}. \pendente{órgão responsável (nenhuma página lida o nomeia como gestor) e URL exata da consulta pública/downloads de onde os imóveis foram baixados}. Disponível em: \url{https://www.car.gov.br/}. Acesso em: 6 dez. 2026.
 
 \bibitem[SOUZA JR. et~al.(2020)]{souza2020} SOUZA JR., C. M. \textit{et al}. Reconstructing three decades of land use and land cover changes in Brazilian biomes with Landsat archive and Earth Engine. \textbf{Remote Sensing}, v.~12, n.~17, art. 2735, 2020.
 
@@ -516,7 +518,7 @@ Este trabalho usou ferramentas de inteligência artificial generativa \pendente{
 
 \bibitem[TORRES et~al.(2012)]{torres2012} TORRES, R. \textit{et al}. GMES Sentinel-1 mission. \textbf{Remote Sensing of Environment}, v.~120, p.~9--24, 2012.
 
-\bibitem[TOTO et~al.(2025)]{toto2025} TOTO, R. \textit{et al}. Evidence on scaling forest restoration from the Atlantic Forest Restoration Pact in Brazil. \textbf{Nature Communications}, v.~16, 2025. DOI: 10.1038/s41467-025-59194-3.
+\bibitem[TOTO et~al.(2025)]{toto2025} TOTO, R. \textit{et al}. Evidence on scaling forest restoration from the Atlantic Forest Restoration Pact in Brazil. \textbf{Nature Communications}, v.~16, art. 4715, 2025. DOI: 10.1038/s41467-025-59194-3.
 
 \bibitem[VIANI et~al.(2019)]{viani2019} VIANI, R. A. G. \textit{et al}. Lessons learned from the Water Producer Project in the Atlantic Forest, Brazil. \textbf{Forests}, v.~10, n.~11, art. 1031, 2019.
 
