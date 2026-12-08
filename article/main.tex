@@ -46,7 +46,8 @@ Brasília, Brasil \\
 \maketitle
 
 \begin{abstract}
-A fiscalização da restauração de Áreas de Preservação Permanente (APPs) em programas de Pagamento por Serviços Ambientais ainda depende de interpretação visual. Este trabalho propõe o TerraFM-Temporal: o encoder TerraFM-B, congelado, é aplicado a cada composição Sentinel-2 de 16 dias do Brazil Data Cube; uma cabeça temporal Mamba de camada única recebe o dia real da aquisição; e um decodificador produz mapas anuais de floresta a 10~m de 2017 a 2025, dos quais derivam o ano de início da regeneração e a fração de floresta da APP de cada imóvel do CAR. O modelo foi treinado em Extrema (MG) e testado nos recortes que intersectam a sub-bacia do Ribeirão das Posses, com o MapBiomas como rótulo de treino e de teste. Em três sementes, o modelo obteve acurácia balanceada de 0,8902~$\pm$~0,0082, e o TerraFM aplicado data a data, 0,8878~$\pm$~0,0025: os dois empatam dentro do desvio entre sementes, e a hipótese de que a modelagem temporal melhora o mapa não se confirmou. As baselines e as ablações têm uma única rodada e não permitem conclusões. Como o teste usa o próprio MapBiomas, as métricas medem a concordância com ele, e não com dados de campo.
+A fiscalização da restauração de Áreas de Preservação Permanente (APPs) em programas de Pagamento por Serviços Ambientais ainda depende de interpretação visual. Este trabalho propõe o TerraFM-Temporal: o encoder TerraFM-B, congelado, é aplicado a cada composição Sentinel-2 de 16 dias do Brazil Data Cube; uma cabeça temporal Mamba de camada única recebe o dia real da aquisição; e um decodificador produz mapas anuais de floresta a 10~m de 2017 a 2025, dos quais derivam o ano de início da regeneração e a fração de floresta da APP de cada imóvel do CAR. O modelo foi treinado em Extrema (MG) e testado nos recortes que intersectam a sub-bacia do Ribeirão das Posses, com o MapBiomas como rótulo de treino e de teste. Em três sementes, o modelo obteve acurácia balanceada de 0,8902~$\pm$~0,0082, e o TerraFM aplicado data a data, 0,8878~$\pm$~0,0025: os dois empatam dentro do desvio entre sementes, e a hipótese de que a modelagem temporal melhora o mapa não se confirmou. As baselines e as ablações têm uma única rodada e não permitem conclusões. Como o teste por pixel usa o próprio MapBiomas, essas métricas medem a concordância com ele, e não com dados de campo. Em 25 pontos de referência do teste com rótulo, interpretados por imagem, os dois modelos também empataram em acurácia balanceada e F1 de floresta, e o MapBiomas concordou com a referência no mesmo nível que o modelo, mas a amostra é pequena demais para conclusões.
+% Pontos: outputs/tables/f6_gold50_amostra.md (com_0_ou_1_test 25) e f6_final_gold50_test.md (empate P x B3; ref_mapbiomas ref_bal_acc 0.8108).
 % Números: outputs/tables/f5_final_test.md, linha p_mamba, coluna bal_acc (0.8902 ± 0.0082) e linha b3, coluna bal_acc (0.8878 ± 0.0025);
 % média ± desvio padrão amostral (ddof = 1) de 3 sementes (rodapé da tabela). Empate: a diferença das médias não passa da soma dos desvios (regra do contrato).
 \end{abstract}
@@ -136,8 +137,16 @@ Os rótulos anuais vêm da Coleção 11 do MapBiomas~\citep{souza2020}, com reso
 % fonte: configs/data.yaml L79-83 (asset collection11, forest_class 3, nodata 0); src/terrafm_temporal/data/mapbiomas.py L65-93
 % (Resampling.nearest; forest_target: 3 -> 1, 0 -> -1, resto -> 0); docs/PLANO_IMPLEMENTACAO.md §3.3.
 
-\textbf{Os rótulos de treino e os de teste são o próprio MapBiomas.} O conjunto de pontos de referência interpretados manualmente, previsto no roteiro, não foi interpretado. Por isso, nenhum modelo foi ajustado com rótulos independentes, e todas as métricas do teste medem a concordância com o MapBiomas, e não com a verdade de campo. As consequências dessa circularidade são discutidas na Seção~\ref{sec:discussao}.
-% fonte: docs/PLANO_IMPLEMENTACAO.md §0, linha "Segunda máquina ativa" (regra 4: pontos não interpretados, métricas nos pontos não usadas) e §4.5.
+\textbf{Os rótulos de treino e os de teste por pixel são o próprio MapBiomas.} Nenhum modelo foi ajustado com rótulos independentes, e as métricas por pixel medem a concordância com o MapBiomas, e não com a verdade de campo. As consequências dessa circularidade são discutidas na Seção~\ref{sec:discussao}.
+% fonte: docs/PLANO_IMPLEMENTACAO.md §4.5; pontos não usados no treino: PLANO §3.4, atualização de 2026-12-07.
+
+\subsection{Pontos de referência}\label{sec:pontos}
+
+Para ter uma medida independente do MapBiomas, foi interpretada uma amostra de pontos de referência. O roteiro previa cerca de 200 pontos, estratificados pela trajetória no MapBiomas. Por falta de tempo, sortearam-se 50 deles, estratificados pelo mesmo estrato e com semente fixa. Cada ponto recebeu um rótulo por ano, de 2017 a 2025: floresta nativa (1), não floresta (0), incluindo a silvicultura, ou incerto ($-1$). A fonte foi o histórico de imagens do Google Earth Web, com uma imagem por ano. A interpretação foi feita por uma ferramenta de IA, sobre identificadores cegos que não mostram o estrato, e revisada pelo aluno. Pontos a menos de 10~m de um limite entre classes, distância estimada visualmente, receberam $-1$. Os anos sem imagem foram interpolados só quando a mesma classe aparecia antes e depois.
+
+Dos 50 pontos sorteados, 37 foram rotulados, e 35 deles caem nos recortes de teste. Desses 35, 25 têm pelo menos um ano com rótulo 0 ou 1, e os demais ficaram incertos em todos os anos. Por estrato, os pontos do teste se dividem em 15 de ganho de floresta, 6 de floresta estável, 4 de não floresta estável, 5 aleatórios em APP, 3 de silvicultura e 2 de perda. Os pontos não entram no treino e servem só para a avaliação. Como o sorteio é estratificado pelo próprio MapBiomas e sobreamostra o ganho, a amostra não é ponderada pela área, e as métricas nos pontos não estimam a acurácia da área toda; a independência em relação ao MapBiomas é só dos rótulos, e não da amostragem.
+% fonte: outputs/tables/f6_gold50_amostra.md (sorteados 50, rotulados 37, rotulados_test 35, com_0_ou_1_test 25; coluna rotulados_test por estrato);
+% sorteio: outputs/gold_interpretacao/sortear_50.py (semente 20261207); critérios: outputs/gold_interpretacao/google_earth/CRITERIOS.md; PLANO §3.4, atualização de 2026-12-07.
 
 \subsection{APP e imóveis do CAR}
 
@@ -279,7 +288,7 @@ Todas as comparações usam a mesma divisão espacial, os mesmos rótulos do Map
 \item \textbf{B3, TerraFM data a data:} usa os mesmos \textit{tokens}, o mesmo decodificador e o mesmo treino de P, mas troca a cabeça temporal pela média anual dos \textit{tokens} válidos. É a comparação central da H1, porque isola o efeito da modelagem temporal.
 \item \textbf{B2, rede temporal treinada do zero:} uma TempCNN~\citep{pelletier2019} reimplementada, com três blocos de convolução unidimensional (64 canais, núcleo 5, normalização em lote, ReLU e \textit{dropout} de 0,5), uma camada densa de 256 unidades e um \textit{logit} por pixel e ano. A entrada de cada pixel e ano são as 23 composições do ano, com as 12 bandas, o NDVI e um indicador de validade; os passos inválidos recebem zero. O treino usa pixels sorteados (2\,048 por recorte de treino e 1\,024 por recorte de validação), e a avaliação usa todos os pixels.
 \item \textbf{B1, método clássico:} um limiar sobre a mediana anual do NDVI ou do NBR, escolhido para maximizar a acurácia balanceada nos pares (pixel, ano) do treino; o índice, escolhido na validação, foi o NDVI. O ano de início segue a mesma regra de P.
-\item \textbf{Ref, MapBiomas:} a previsão é o próprio rótulo. Ela mediria a qualidade do MapBiomas contra os pontos de referência, que não foram interpretados; nas métricas por pixel aparece como ``---'', pois valeria 1 por construção.
+\item \textbf{Ref, MapBiomas:} a previsão é o próprio rótulo. Nos pontos de referência, ela mede a qualidade do MapBiomas; nas métricas por pixel aparece como ``---'', pois valeria 1 por construção.
 \end{itemize}
 % fonte: docs/PLANO_IMPLEMENTACAO.md §4.4 (tabela e decisões de 2026-12-03, F4: B1, B2, Ref); B2: 3 x (Conv1d 64, kernel 5 + BN + ReLU + Dropout 0,5) -> FC 256 -> 1 logit;
 % amostras 2048/1024 por recorte, semente 2026. Índice de B1 = "ndvi": outputs/runs/20261204-1656_b1/metrics.json (campo index); o valor do limiar não é citado (não está nas tabelas).
@@ -299,14 +308,19 @@ As baselines treinadas e as ablações usam os hiperparâmetros de P (Seção~\r
 
 \subsection{Métricas}
 
-O mapa anual é avaliado pelo F1 da classe floresta e pela acurácia balanceada, calculados sobre todos os pares (pixel, ano) com rótulo válido do MapBiomas nos 12 recortes de teste, de 2017 a 2025, num total de 5\,419\,008 pares. Para a APP, mede-se o erro absoluto médio entre $F_j$ e $F_j^{\mathrm{ref}}$ e a concordância do alerta, isto é, a fração dos imóveis em que o modelo e a referência concordam sobre $F_j<\lambda$, para cada $\lambda$. Para o ano de início, só se contam os pixels com início em cada ano, com $k=2$ e $k=3$; a acurácia do ano de início não foi medida, porque dependeria dos pontos de referência.
+O mapa anual é avaliado pelo F1 da classe floresta e pela acurácia balanceada, calculados sobre todos os pares (pixel, ano) com rótulo válido do MapBiomas nos 12 recortes de teste, de 2017 a 2025, num total de 5\,419\,008 pares. Para a APP, mede-se o erro absoluto médio entre $F_j$ e $F_j^{\mathrm{ref}}$ e a concordância do alerta, isto é, a fração dos imóveis em que o modelo e a referência concordam sobre $F_j<\lambda$, para cada $\lambda$. Para o ano de início, contam-se os pixels com início em cada ano, com $k=2$ e $k=3$.
+
+Nos pontos de referência do teste, a acurácia balanceada e o F1 de floresta são calculados sobre os pares (ponto, ano) com rótulo 0 ou 1, num total de 192 pares de 25 pontos; os anos incertos ficam de fora, e os pares de um mesmo ponto não são independentes. O F1 de floresta também é calculado só nos pares do estrato de ganho (73 pares, de 9 pontos). O acerto do início compara o início previsto com o início da série do ponto, calculado pela mesma regra (Eq.~\ref{eq:inicio}), com $k=2$, e usa só os 17 pontos com os nove anos rotulados; um ponto sem início conta como acerto quando o modelo também não prevê início. Nenhum desses 17 pontos tem início, de modo que essa métrica mede só se o modelo evita um início falso em séries estáveis, e não o acerto do ano de início. A previsão de cada modelo é a do pixel de 10~m que contém o ponto.
+% fonte: src/terrafm_temporal/evaluate.py, gold_metrics (annual, gain_f1, onset_exact; -1 e vazio fora) e point_pixels (pixel do ponto); k = 2: ONSET_K da avaliação;
+% n: outputs/tables/f6_gold50_test.md, coluna ref_n (192); 73 e 17: outputs/runs/<rodada>/gold_test.json (gain_f1.n = 73, onset_exact.n = 17), iguais em todas as rodadas;
+% 25 pontos e 9 do ganho: f6_gold50_amostra.md (com_0_ou_1_test); 17 completos, 0 com início: f6_gold50_amostra.md (2a tabela); acerto com início 0: evaluate.py, gold_metrics.
 % fonte: src/terrafm_temporal/evaluate.py L38-49 (f1_forest, bal_acc, n = número de pares rotulados); n: f5_ablations_test.md, coluna n (5419008);
 % APP: src/terrafm_temporal/app_report.py L128-140 (mae, agree por λ); PLANO §4.5; sensibilidade de k: PLANO §4.3, decisões F5, "λ e k".
 
 \subsection{Circularidade da avaliação}
 
-Os rótulos de treino e os de teste são o MapBiomas. As métricas do teste medem, portanto, o quanto cada modelo reproduz o MapBiomas em uma área que não viu no treino, e não a acurácia em relação ao campo. Pela mesma razão, o erro de $F_j$ mede a concordância com a fração calculada sobre o MapBiomas, e não com a situação real da APP. As métricas que dependeriam dos pontos de referência não foram calculadas e não aparecem nas tabelas.
-% fonte: PLANO §0 (regra 4 da linha "Segunda máquina ativa": pontos não interpretados) e §4.4, decisões F4, "Ref" e "Tabela da F4" (colunas ref_* = "—").
+Os rótulos de treino e os de teste por pixel são o MapBiomas. As métricas por pixel medem, portanto, o quanto cada modelo reproduz o MapBiomas em uma área que não viu no treino, e não a acurácia em relação ao campo. Pela mesma razão, o erro de $F_j$ mede a concordância com a fração calculada sobre o MapBiomas, e não com a situação real da APP. Os pontos de referência são a única medida cujos rótulos não vêm do MapBiomas, mas a amostra é pequena, foi sorteada pelos estratos do MapBiomas e foi interpretada por imagem, e não em campo.
+% fonte: PLANO §3.4, atualização de 2026-12-07; outputs/tables/f6_gold50_test.md (ref_n 192).
 
 % =====================================================================
 \section{Resultados}\label{sec:resultados}
@@ -380,11 +394,23 @@ Dos 72 imóveis com APP nas Posses, 68 têm pelo menos 10 pixels válidos e entr
 
 \subsection{Ano de início e sensibilidade a $k$}
 
-A Fig.~\ref{fig:onset} mostra o ano de início previsto por P com $k=2$, e a Fig.~\ref{fig:trajectories} mostra trajetórias de pixels de APP. Na rodada de P de semente 2026, com $k=2$, há 7\,903 pixels com início em 2018 e 15\,477 com início em 2022; com $k=3$, há 5\,444 e 12\,278. O aumento de $k$ não reduz todas as contagens: na rodada de P de semente 2027, o início em 2023 tem 3\,426 pixels com $k=2$ e 3\,466 com $k=3$, porque um pixel cujo primeiro início não dura três anos pode receber um início posterior. A contagem de 2024 com $k=3$ é zero em todas as rodadas por construção, já que o último início possível passa a ser 2023 (Eq.~\ref{eq:inicio}). Com $k=2$, as três rodadas de P têm 7\,903, 9\,124 e 5\,809 pixels com início em 2018, e o MapBiomas, 4\,539. Como a acurácia do ano de início não foi medida, essas contagens não indicam qual dos mapas acerta o ano.
+A Fig.~\ref{fig:onset} mostra o ano de início previsto por P com $k=2$, e a Fig.~\ref{fig:trajectories} mostra trajetórias de pixels de APP. Na rodada de P de semente 2026, com $k=2$, há 7\,903 pixels com início em 2018 e 15\,477 com início em 2022; com $k=3$, há 5\,444 e 12\,278. O aumento de $k$ não reduz todas as contagens: na rodada de P de semente 2027, o início em 2023 tem 3\,426 pixels com $k=2$ e 3\,466 com $k=3$, porque um pixel cujo primeiro início não dura três anos pode receber um início posterior. A contagem de 2024 com $k=3$ é zero em todas as rodadas por construção, já que o último início possível passa a ser 2023 (Eq.~\ref{eq:inicio}). Com $k=2$, as três rodadas de P têm 7\,903, 9\,124 e 5\,809 pixels com início em 2018, e o MapBiomas, 4\,539. Essas contagens não indicam qual dos mapas acerta o ano; o acerto do ano não foi medido, porque nenhum ponto de referência completo tem início (Seção~\ref{sec:res_pontos}).
 % f5_onset_k.md, linha p_mamba 20261204-1612_p_mamba: k=2, colunas 2018 (7903) e 2022 (15477); k=3, colunas 2018 (5444) e 2022 (12278).
 % f5_onset_k.md, linha p_mamba 20261206-1456_p_mamba (semente 2027: outputs/runs/20261206-1456_p_mamba/config.yaml L21): coluna 2023, k=2 (3426) e k=3 (3466).
 % f5_onset_k.md, coluna 2024 com k=3 = 0 em todas as linhas: por construção (PLANO §4.3, decisões F5, "Janela de onset_year com k = 3").
 % f5_onset_k.md, coluna 2018 com k=2: p_mamba 20261204-1612 (7903), 20261206-1456 (9124), 20261206-1511 (5809); ref_mapbiomas (4539).
+
+\subsection{Pontos de referência}\label{sec:res_pontos}
+
+A Tabela~\ref{tab:gold_test} mostra o desempenho nos pontos de referência do teste. O MapBiomas, que é o rótulo de treino, obteve acurácia balanceada de 0,8108 e F1 de floresta de 0,7667 nesses pontos, perto de P. O rótulo de treino também diverge da referência, mas parte dessa divergência pode vir da própria referência, da diferença entre 30~m e 10~m e da regra de borda. P obteve 0,8046~$\pm$~0,0625 e 0,7856~$\pm$~0,0826, e B3, 0,8375~$\pm$~0,0232 e 0,8429~$\pm$~0,0116. A diferença entre as médias de P e de B3 não passa da soma dos desvios, e os dois empatam também nos pontos. As rodadas de uma semente obtiveram 0,8160 (P-LTAE), 0,8907 (B2) e 0,9140 (B1) de acurácia balanceada. A ordem entre os modelos difere da ordem por pixel contra o MapBiomas, mas, com 25 pontos e um desvio entre as sementes de P de 0,0625 na acurácia balanceada e de 0,0826 no F1, essa diferença não permite concluir que um modelo supera outro.
+
+No estrato de ganho, com 9 pontos, o F1 de floresta foi de 0,8672~$\pm$~0,1173 para P, 0,9411~$\pm$~0,0136 para B3 e 0,8197 para o MapBiomas. Os 17 pontos com os nove anos rotulados não têm início; neles, a fração em que o modelo também não prevê início foi de 0,7451~$\pm$~0,0679 para P, 0,6078~$\pm$~0,0679 para B3 e 0,5882 para o MapBiomas. Essa coluna mede inícios falsos em séries estáveis, e não o acerto do ano, e cada ponto vale cerca de seis pontos percentuais. Com tolerância de um ano, os valores são os mesmos, como esperado quando nenhum ponto tem início.
+% f6_final_gold50_test.md: ref_mapbiomas (ref_bal_acc 0.8108, ref_f1 0.7667, ref_gain_f1 0.8197, ref_onset_exact 0.5882); p_mamba (0.8046 ± 0.0625, 0.7856 ± 0.0826, 0.8672 ± 0.1173, 0.7451 ± 0.0679);
+% b3 (0.8375 ± 0.0232, 0.8429 ± 0.0116, 0.9411 ± 0.0136, 0.6078 ± 0.0679); p_ltae 0.8160, b2 0.8907, b1 0.9140 (ref_bal_acc, uma semente).
+% Empate P x B3: |0.8375 - 0.8046| = 0.0329 < 0.0625 + 0.0232; |0.8429 - 0.7856| = 0.0573 < 0.0826 + 0.0116 (regra de superioridade do contrato).
+% 192: f6_gold50_test.md (ref_n); 17: gold_test.json (onset_exact.n); "seis pontos percentuais" = 1/17. Tolerância de um ano: colunas ref_onset_pm1 = ref_onset_exact em todas as linhas de f6_final_gold50_test.md.
+
+\input{tables/gold_test}
 
 
 % =====================================================================
@@ -396,7 +422,7 @@ Contra o MapBiomas, a H1 não se confirmou: P e B3 empatam dentro do desvio entr
 
 \subsection{Circularidade}
 
-Como os rótulos de treino e de teste são o MapBiomas, um modelo que reproduzisse os erros dele teria boas métricas, e um modelo que os corrigisse seria penalizado. O erro de $F_j$ e a concordância do alerta também comparam o modelo com o MapBiomas, e não com a situação real da APP. Os números deste artigo não medem, portanto, a acurácia da fiscalização em campo.
+Como os rótulos de treino e de teste por pixel são o MapBiomas, um modelo que reproduzisse os erros dele teria boas métricas, e um modelo que os corrigisse seria penalizado. O erro de $F_j$ e a concordância do alerta também comparam o modelo com o MapBiomas, e não com a situação real da APP. Nos pontos de referência, o MapBiomas diverge da interpretação das imagens no mesmo nível que P (Seção~\ref{sec:res_pontos}), e a ordem entre os modelos muda quando a referência muda; parte dessa divergência pode vir da própria referência. Com a amostra pequena, isso é um indício, e não uma prova, de que as métricas por pixel favorecem quem reproduz o MapBiomas. Os pontos foram interpretados por imagem, e não em campo, e os números deste artigo não medem a acurácia da fiscalização em campo.
 
 \subsection{Divergências em relação ao roteiro}
 
@@ -406,7 +432,7 @@ O trabalho executado diverge do roteiro em dez pontos:
 \item a série são as composições de 16 dias do BDC (\texttt{S2-16D-2}, 23 por ano), e não duas a quatro composições por ano;
 \item o treino é em Extrema e o teste nas Posses, com divisão espacial de 46, 15 e 12 recortes para treino, validação e teste;
 \item a cabeça temporal de P é o Mamba, com o dia real da aquisição, e a L-TAE virou a ablação A2;
-\item não houve o treino \textit{weak-to-gold} nem métricas nos pontos de referência, porque os pontos não foram interpretados; o teste compara só com o MapBiomas;
+\item foram interpretados 37 dos 50 pontos de uma amostra sorteada, e não os cerca de 200 previstos, com o Google Earth Web interpretado por IA e revisado pelo aluno; os pontos servem só para a avaliação, e não houve o treino \textit{weak-to-gold};
 \item a unidade de APP é o imóvel do CAR (SICAR), e não o polígono do contrato;
 \item não foram feitos o teste de transferência para Joanópolis e Nazaré Paulista, a comparação com LandTrendr e CCDC~\citep{kennedy2010,zhu2014} nem a segmentação com \texttt{ruptures}; a B1 é o limiar de NDVI ou NBR;
 \item não há intervalos de confiança das áreas, como os de \citet{olofsson2014};
@@ -420,18 +446,18 @@ Também ficaram de fora a H3 (desempenho com 10\% dos rótulos de referência), 
 
 \subsection{Outras limitações}
 
-A acurácia do ano de início e da idade não foi medida, e, com $k=3$, um início em 2024 é impossível por construção, o que torna as contagens com $k=2$ e $k=3$ não diretamente comparáveis. A regeneração anterior a 2017 aparece como floresta estável. Por fim, a convolução de entrada da cabeça temporal deixa que os últimos passos de um ano vejam os primeiros do ano seguinte (Seção~\ref{sec:metodo}).
+O acerto do ano de início e a idade não foram avaliados: nenhum dos 17 pontos de referência completos tem início. Os pontos de referência ficaram incertos perto de bordas e em faixas estreitas, de modo que a amostra sub-representa as bordas; a separação entre silvicultura e mata nativa nas imagens também é incerta. Com $k=3$, um início em 2024 é impossível por construção, o que torna as contagens com $k=2$ e $k=3$ não diretamente comparáveis. A regeneração anterior a 2017 aparece como floresta estável. Por fim, a convolução de entrada da cabeça temporal deixa que os últimos passos de um ano vejam os primeiros do ano seguinte (Seção~\ref{sec:metodo}).
 % k = 3: PLANO §4.3, decisões F5, "Janela de onset_year com k = 3"; Eq. eq:inicio; mistura entre anos: PLANO §4.2, R7 (já citado na Seção IV).
 
 % =====================================================================
 \section{Conclusão}\label{sec:conclusao}
 
-Este trabalho implementou de ponta a ponta o TerraFM-Temporal, do cubo Sentinel-2 do BDC até a fração de floresta da APP de cada imóvel do CAR nas Posses. Contra o MapBiomas, e com três sementes, P empatou com o TerraFM aplicado data a data dentro do desvio entre sementes, e a H1 não se confirmou. As baselines B1 e B2, o P-LTAE e as ablações têm uma só rodada e não permitem conclusões. Como o teste usa o próprio MapBiomas, todas as métricas medem a concordância com ele. Os próximos passos são interpretar os pontos de referência, para medir a acurácia do mapa e do ano de início contra dados independentes, rodar mais sementes para as baselines e as ablações e incluir o Sentinel-1 de outra fonte.
+Este trabalho implementou de ponta a ponta o TerraFM-Temporal, do cubo Sentinel-2 do BDC até a fração de floresta da APP de cada imóvel do CAR nas Posses. Contra o MapBiomas, e com três sementes, P empatou com o TerraFM aplicado data a data dentro do desvio entre sementes, e a H1 não se confirmou. As baselines B1 e B2, o P-LTAE e as ablações têm uma só rodada e não permitem conclusões. As métricas por pixel medem a concordância com o MapBiomas. Numa amostra de pontos de referência interpretados por imagem, P e B3 também empataram em acurácia balanceada e F1 de floresta, o MapBiomas divergiu da referência no mesmo nível que P, e a ordem entre os modelos mudou, mas a amostra é pequena demais para conclusões, e o acerto do ano de início continua sem medida. Os próximos passos são completar e ampliar os pontos de referência, de preferência com verificação em campo, rodar mais sementes para as baselines e as ablações e incluir o Sentinel-1 de outra fonte.
 
 % =====================================================================
 \section*{Uso de Ferramentas de Inteligência Artificial}\label{sec:uso_ia}
 
-Este trabalho usou ferramentas de inteligência artificial generativa \pendente{confirmar a lista: Claude Code no VS Code e Claude Cowork, com os modelos exibidos em cada sessão} no planejamento, na escrita do código, na execução dos experimentos e na redação. A IA rascunhou o texto deste artigo, e o aluno o revisa e o reescreve. Todo número de resultado foi copiado das tabelas geradas pelos scripts do repositório, e nenhum foi estimado pela IA. O uso de IA, sessão a sessão, está descrito no relatório de uso de IA entregue à parte. \pendente{o aluno confirma este parágrafo e as etapas em que revisou o texto e o código}
+Este trabalho usou ferramentas de inteligência artificial generativa \pendente{confirmar a lista: Claude Code no VS Code e Claude Cowork, com os modelos exibidos em cada sessão} no planejamento, na escrita do código, na execução dos experimentos, na interpretação dos pontos de referência, revisada pelo aluno, e na redação. A IA rascunhou o texto deste artigo, e o aluno o revisa e o reescreve. Todo número de resultado foi copiado das tabelas geradas pelos scripts do repositório, e nenhum foi estimado pela IA. O uso de IA, sessão a sessão, está descrito no relatório de uso de IA entregue à parte. \pendente{o aluno confirma este parágrafo e as etapas em que revisou o texto e o código}
 
 % =====================================================================
 \renewcommand{\refname}{Referências}

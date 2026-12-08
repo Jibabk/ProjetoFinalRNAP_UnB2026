@@ -693,3 +693,10 @@ def test_ref_run_counts_nodata_without_opening_test(tmp_path, monkeypatch):
     assert m == {"kind": "ref", "n_nodata_as_0": {"train": 3, "val": 5}}
     assert "r2" not in opened
     assert yaml.safe_load((run / "config.yaml").read_text())["model"]["kind"] == "ref"
+
+
+def test_gold_eval_path_prefers_gold_eval():
+    from terrafm_temporal.evaluate import gold_eval_path
+    from terrafm_temporal.utils import repo_path
+    assert gold_eval_path({"paths": {"gold": "a.csv"}}) == repo_path("a.csv")
+    assert gold_eval_path({"paths": {"gold": "a.csv", "gold_eval": "b.csv"}}) == repo_path("b.csv")

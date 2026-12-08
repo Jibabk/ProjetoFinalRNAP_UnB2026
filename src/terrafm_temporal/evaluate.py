@@ -306,9 +306,16 @@ def gold_metrics(points: pd.DataFrame, preds: dict, years: list[int], k: int = O
 
 # ---------------------------------------------------------------------------- uma rodada inteira
 
+def gold_eval_path(data_cfg: dict) -> Path:
+    """CSV dos pontos usados nas métricas: ``paths.gold_eval`` (amostra de 50, PLANO §3.4) se existir na config,
+    senão ``paths.gold``."""
+    paths = data_cfg["paths"]
+    return repo_path(paths.get("gold_eval", paths["gold"]))
+
+
 def _gold_of_pred_dir(data_cfg: dict, split: str, aoi: str, pred_dir: Path) -> dict | str:
     """Métricas nos pontos de referência a partir de ``pred_dir`` já gravado (sem predizer)."""
-    gold_path = repo_path(data_cfg["paths"]["gold"])
+    gold_path = gold_eval_path(data_cfg)
     if not gold_path.exists():
         return "not_interpreted"
     # só os recortes do split, os mesmos que predict_split gravou (ignora Zarrs soltos de outras rodadas)

@@ -776,3 +776,70 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Resultado: mudança na `main`, sem commit.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros: não compilado. Se a lista de referências ainda for partida, a alternativa é um `\clearpage` antes das referências.
+### [2026-12-07] Interpretação assistida dos 200 pontos de referência cegos
+- Etapa: dados
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: avaliar os pontos gold salvos em `data/gold1/` para que o aluno só revise; salvar numa pasta separada as imagens de cada ponto junto com o resultado. O aluno decidiu: não registrar o método no plano ainda; usar `data/gold1/` só como entrada, sem alterar configs.
+- O que a IA fez:
+  - copiou `configs/data.yaml` para `outputs/gold_interpretacao/data_gold1*.yaml`, com os caminhos do gold apontando para `data/gold1/`;
+  - gerou as fichas anuais de 65 px (`fichas/`) e de 21 px (`fichas_zoom/`) com `scripts/03d_reference_chips.py`, e uma tabela de apoio de NDVI por ponto e ano (`apoio_valores.py`, `apoio_valores.csv` e `apoio_ndvi_resumo.txt`);
+  - interpretou visualmente os 200 pontos (B001–B200), usando só o CSV cego, sem abrir o mapa de ids, sem estratos, sem MapBiomas e sem predições dos modelos. Gravou os rótulos anuais, a confiança e a justificativa em `rotulos_ia.csv`;
+  - montou `pontos_referencia_cego_ia.csv`, com `fonte` = "IA-BDC pendente revisao", e a página `revisao.html` (gerada por `gerar_revisao.py`);
+  - rodou `03c_reference_blind.py --step check` com `data_gold1_check.yaml`.
+- Resultado:
+  - os arquivos estão em `outputs/gold_interpretacao/` (não versionado);
+  - o check deu `CHECK complete=200/200 errors=0`;
+  - nos 1800 rótulos ponto-ano há 633 de 1, 512 de 0 e 655 de −1;
+  - a confiança é alta em 28 pontos, média em 83 e baixa em 89;
+  - não foram rodados `merge` nem avaliações com `--gold`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - **Mesma fonte dos modelos:** os rótulos vêm só do cubo BDC (10 m, medianas anuais), o mesmo dado que alimenta os modelos, sem imagem de alta resolução. Isso precisa constar no artigo se os pontos forem usados.
+  - **Muitos −1:** 51 pontos ficaram −1 em todos os anos (bordas, faixas estreitas, pixels mistos).
+  - **Silvicultura:** a distinção entre silvicultura e mata nativa é incerta. Corte seguido de rebrota homogênea rápida foi tratado como silvicultura (por exemplo B158, B065/B134).
+  - **Estratos expostos:** B001 e B002 tiveram o estrato exposto numa leitura anterior e devem ser revistos com atenção.
+  - **Janelas cortadas:** os pontos perto da borda do recorte têm janelas cortadas (por exemplo B011, B033, B163, B171 e B191).
+  - **Composições ruins:** as composições de 2019 de B051 e B083 têm artefatos, e as de 2025 de B153 e B162 parecem atípicas.
+
+### [2026-12-07] Revisão Google Earth dos pontos gold (amostra estratificada)
+- Etapa: dados
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: rotular ano a ano (2017–2025) os pontos de referência cegos com o histórico do Google Earth Web pelo Claude in Chrome; reduzir de 200 para 50 pontos por sorteio estratificado (aproveitando os já processados); acelerar com uma imagem por ano e sem salvar capturas; por fim, encerrar com os pontos já feitos e montar um planejamento para completar o projeto.
+- O que a IA fez: criou `outputs/gold_interpretacao/sortear_50.py` (semente 20261207; lê só `id_cego` e `estrato` de `data/gold1/mapa_ids_cego.csv`, com a autorização do aluno) e `amostra_50.txt`; rotulou os pontos no Google Earth Web e gravou `outputs/gold_interpretacao/rotulos_ge.csv` (critérios em `google_earth/CRITERIOS.md`); salvou capturas em `google_earth/<id>/` só até o B158. Tentou paralelizar com uma segunda conversa (`ordem_parte1.txt`, `ordem_parte2.txt`, `copy_ge_parte2.ps1`, `PROMPT_parte2.md`), mas a tentativa não funcionou e foi abandonada; esses arquivos ficaram como resíduo.
+- Resultado: `rotulos_ge.csv` com 47 pontos válidos (valores 1/0/−1). São 37 da amostra de 50 e 10 processados antes do sorteio (B003, B007, B014, B044, B095, B096, B101, B102, B123, B171). Ficaram sem rótulo 13 pontos da amostra: B057, B087, B115, B167, B172, B175, B177, B180, B186, B190, B191, B192 e B194. 13 pontos ficaram −1 em todos os anos. Não houve merge, avaliação nem alteração de `data/gold1/` ou `rotulos_ia.csv`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: os rótulos são interpretação visual da IA, ainda não revisados pelo aluno; a distância à borda é estimada a olho; as datas do Google Earth não cobrem todos os anos (houve interpolação, listada em `anos_interpolados`), e os pontos com base em 2023 ficaram −1 em 2024–2025; a separação entre silvicultura e mata nativa é incerta (ex.: B143, B153); do B004 em diante não há captura salva; a redução de 200 para 50 pontos ainda precisa ser registrada no PLANO com a aprovação do aluno.
+
+### [2026-12-07] Amostra de 50 pontos: registro no PLANO e preparação da avaliação
+- Etapa: dados
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: aprovou três decisões (liberar as métricas nos pontos de referência, registrar no PLANO a redução de 200 para 50 pontos e deixar os 10 pontos de fora do sorteio fora das métricas principais), pediu que fossem registradas no PLANO e que o planejamento seguisse.
+- O que a IA fez: abriu a branch `gold-ge-50`; registrou as decisões no PLANO §3.4 e trocou no CLAUDE.md a regra dos pontos de referência (mantida a proibição do 03b na RTX 5050). Criou `outputs/gold_interpretacao/concordancia_ge_ia.py`, que grava `concordancia_ge_ia.csv` e `divergencias_ge_ia.csv`, e `montar_cego_ge.py`, que grava `pontos_referencia_cego_ge.csv` e `amostra_rotulada.txt`. No código, acrescentou o parâmetro `sample` em `check_blind` e `merge_blind`, a opção `--sample` no `03c` (grava em `paths.gold_eval` e recusa se o arquivo existir) e `gold_eval_path` em `evaluate.py`, usado também no `07b`. Acrescentou testes em `tests/test_reference_blind.py` e `tests/test_evaluate.py` e criou `configs/data_gold50.yaml`. Contou os pontos por split e estrato, lendo do mapa só `id_cego` e `estrato`. Rodou `03c --step check --sample`.
+- Resultado: 447 testes passando (`-m "not network and not gpu"`). `CHECK complete=37/37 errors=0`. Dos 37 pontos sorteados e rotulados, 35 caem no split test e 2 no val; 25 dos do test têm algum ano 0 ou 1. A concordância entre Google Earth e IA foi de 141 em 146 pares válidos; as 5 divergências estão em B069 (4 anos) e B001 (1 ano). Não houve merge nem `07 --gold`, que aguardam a revisão do aluno e o commit.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: a concordância compara duas interpretações feitas pela IA, não a verdade de campo; muitos anos ficaram −1 nas duas fontes (só 146 dos 333 pares são válidos); o `configs/data.yaml` aponta para `data/gold/`, que não existe nesta máquina, por isso foi criada a cópia `configs/data_gold50.yaml`, que aponta para `data/gold1/`; as mudanças ainda não têm commit.
+
+### [2026-12-07] Avaliação nos 37 pontos de referência da amostra
+- Etapa: experimentos
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: fazer o commit; o aluno informou que revisou e aprovou os pontos.
+- O que a IA fez: trocou a `fonte` em `montar_cego_ge.py` para "IA-GoogleEarth revisado pelo aluno 2026-12-07" e regenerou o CSV cego; fez o commit `d2aac9a` na branch `gold-ge-50`; rodou `03c --step merge --sample`, que gravou `data/gold1/pontos_referencia_50.csv`; rodou `07_evaluate.py --gold --split test` com `--from-eval` sobre as 10 rodadas da tabela final da F5 e `07c_final_table.py` com os mesmos grupos, todos com `configs/data_gold50.yaml`. Logs em `outputs/logs/f6_gold50_eval_test.log` e `f6_final_gold50_test.log`.
+- Resultado: `gold_test.json` gravado em cada rodada, com o commit `d2aac9a` e `git_dirty` False. Tabelas novas em `outputs/tables/f6_gold50_test.md` e `f6_final_gold50_test.md`; as tabelas da F5 não mudaram. São n = 192 pares ponto-ano com 0 ou 1, 73 do estrato ganho e 17 pontos completos para a métrica de início. Todas as rodadas são da RTX 5050.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o n é pequeno (192 pares, só 17 pontos na métrica de início), e o desvio entre sementes do p_mamba nos pontos é grande; a ordem dos modelos nos pontos difere da ordem por pixel contra o MapBiomas; os rótulos vêm do Google Earth interpretado pela IA, com a revisão do aluno; só o split test foi avaliado (o val tem só 2 pontos da amostra).
+
+### [2026-12-07] Pontos de referência no artigo e auditoria
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: seguir para o passo 5 (levar ao artigo os resultados nos pontos de referência); quando o auditor terminar, corrigir, fazer o commit e abrir o PR da branch `gold-ge-50`.
+- O que a IA fez: criou `outputs/gold_interpretacao/resumo_amostra.py`, que grava `outputs/tables/f6_gold50_amostra.md` com o n por estrato e os pontos completos com e sem início. Acrescentou a tabela `gold_test` e as fontes de números em `configs/paper.yaml` e regenerou `article/tables/`. Editou `article/main.tex`: resumo, subseção "Pontos de referência" nos dados, Ref, métricas, circularidade, subseção de resultados, ano de início, discussão, divergências, limitações, conclusão e uso de IA. Rodou o agente `results-auditor` e corrigiu o que ele apontou. Atualizou no PLANO §3.4 que o aluno revisou e aprovou os rótulos.
+- Resultado: o auditor confirmou todos os números contra `outputs/`. As correções foram:
+  - o empate entre P e B3 agora vale só para a acurácia balanceada e o F1;
+  - o n passou a ser de 25 pontos, e não de 192 pares independentes (9 pontos no estrato de ganho);
+  - os 17 pontos completos não têm início, então a coluna do início mede só inícios falsos em séries estáveis, e o acerto do ano continua sem medida;
+  - a amostra é estratificada pelo MapBiomas e não ponderada;
+  - a divergência do MapBiomas está no mesmo nível da de P e pode vir em parte da própria referência.
+
+  A suíte passou com 447 testes, incluindo a proveniência dos números do artigo.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o PDF não foi compilado (não há LaTeX na máquina WSL); antes do auditor, a IA tinha descrito ao aluno a coluna do início como acerto do ano de início, o que estava errado.

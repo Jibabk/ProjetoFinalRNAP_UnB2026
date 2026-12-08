@@ -21,6 +21,11 @@ tables:
     caption: "Indicador por imóvel do CAR em 2025: erro absoluto médio de F e concordância do alerta de APP para três limiares."
     wide: true  # table*: ocupa as duas colunas, no topo de uma página seguinte
     fit: true
+  - md: f6_final_gold50_test.md
+    tex: gold_test.tex
+    columns: [modelo, n_sementes, ref_bal_acc, ref_f1, ref_gain_f1, ref_onset_exact]
+    caption: "Desempenho nos pontos de referência do teste (Posses): 192 pares ponto-ano com rótulo 0 ou 1, de 25 pontos, dos quais 73 pares do estrato ganho; a coluna do início usa os 17 pontos com os nove anos rotulados, todos sem início, e mede só a ausência de início falso. Média e desvio padrão entre sementes quando há mais de uma."
+    fit: true
 
 figures:
   - fig_maps_2017.png
@@ -44,3 +49,6 @@ number_sources:
   - f5_onset_k.md
   - f5_seeds_test.md
   - f5_seeds_val.md
+  - f6_gold50_amostra.md
+  - f6_gold50_test.md
+  - f6_final_gold50_test.md
