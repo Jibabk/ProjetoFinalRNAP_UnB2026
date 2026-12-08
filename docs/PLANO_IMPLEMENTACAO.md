@@ -314,6 +314,18 @@ Cada uso entra no registro de IA com o modelo de cada agente.
 
 **Regra de corte:** se C2 atrasar mais de 2 dias, cortar A3, B1-ruptures e as extensões. Se C3 atrasar, P usa só L-TAE e o Mamba fica como ablação.
 
+**Decisões de 2026-12-06 (F6):**
+- Escrever o artigo sem os pontos de referência; depois, em 2026-12-07, a avaliação nos 50 pontos entrou no artigo (PR #11, §3.4).
+- A IA rascunha todo o texto (artigo, relatório, README) e o aluno revisa e reescreve.
+- Compilação no Overleaf, sem instalar TeX.
+- Slides fora da F6 (feitos depois, PRs #9 e #12).
+- Artigo em português.
+- Referências: as do roteiro mais o Brazil Data Cube (Ferreira et al., 2020) e o CAR/SICAR (página oficial), conferidas na fonte.
+- 2026-12-07: nenhuma referência nova da busca no FastTrack; olofsson2014 removida; pcj_conservador corrigida pelo título do PDF real; silva2020 com primeiro autor Silva Junior; SICAR com a URL https://consulta.car.gov.br/geoservices e acesso em 4 dez. 2026; a bibliografia fica com 29 entradas.
+- 2026-12-07: o artigo foi cortado para o limite de 8 páginas; link do repositório https://github.com/Jibabk/ProjetoFinalRNAP_UnB2026 na Seção IV, frase de objetivo na Conclusão e Turma 01 no bloco de autor.
+- 2026-12-07: o parágrafo de Uso de IA do artigo lista só as ferramentas; o relatório de IA usa só docs/registro_uso_ia_claude_code.md, sem o registro do Claude Cowork (limitação declarada); os \pendente de verificação humana do relatório ficam, por decisão do aluno.
+- 2026-12-07: o README (Task 7) foi adiado pelo aluno.
+
 ---
 
 ## 8. Riscos e planos B

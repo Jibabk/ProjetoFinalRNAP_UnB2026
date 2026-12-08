@@ -852,3 +852,21 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Resultado: os slides e o roteiro estão coerentes com o artigo da branch `gold-ge-50`. Os números citados (25 pontos, 0,0826) vêm de `outputs/tables/f6_gold50_amostra.md` e `f6_final_gold50_test.md`.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros: os slides não foram compilados (não há LaTeX no WSL), e o quadro do slide 3 pode ter estourado o espaço; o slide 3 ganhou cerca de 40 palavras de fala (uns 15 a 20 s).
+
+### [2026-12-07] F6: busca de literatura, Tasks 1–9 (exceto README), revisão de referências e PR
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5 (sessão principal e orchestrator), com a ferramenta advisor; subagentes general-purpose (opus e sonnet), model-engineer (sonnet), results-auditor (sonnet) e web-fetch; conector FastTrack Literature (OpenAlex/Crossref)
+- Pedido do aluno: executar o plano da F6 com o orchestrator; refazer a busca de literatura do roteiro; aplicar as revisões do artigo (Uso de IA e referências); cortar o artigo para 8 páginas; incluir o link do repositório renomeado (`Jibabk/ProjetoFinalRNAP_UnB2026`), a frase de objetivo atingido na Conclusão e a Turma 01; escrever o relatório de IA sem o registro do Cowork; adiar o README; por falta de tempo até a entrega, pular as confirmações de página e manter os `\pendente` do relatório; fazer commit, push e merge.
+- O que a IA fez:
+  - busca no FastTrack (6 consultas, 120 registros, log em `outputs/logs/f6_fasttrack_search.md`); o aluno decidiu não incluir trabalho novo;
+  - Tasks 1–4 pelo orchestrator (PR #7, merge feito pela IA a pedido do aluno);
+  - Task 5 na sessão principal (`e53808c`): parágrafo de Uso de IA com as ferramentas e as etapas revisadas pelo aluno; conferência das 30 referências no Crossref/OpenAlex/arXiv e nos PDFs; correções em silva2020 (Silva Junior), pcj_conservador (título real do PDF), SICAR (URL de download e data), volume/páginas faltantes; remoção de olofsson2014 (não aprovada pelo aluno);
+  - Tasks 6, corte, edições aprovadas, 8 e 9 (Passos 4–5) pelo orchestrator: `c065b7c`, `e627c69`, `7e4b816`, `5417a90`, `5eaff5c`; README guardado na branch local `f6-readme-adiado` (`853468e`), sem revisão.
+- Resultado: artigo sem `\pendente`, 29 referências; relatório em `docs/relatorio_uso_ia/relatorio_uso_ia.tex`; suíte `465 passed, 0 failed, 0 skipped` (`outputs/logs/f6_pytest_final.log`).
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - as páginas do artigo depois do corte (era 9) e as 2 páginas do relatório (1111 palavras, contagem crua) não foram conferidas antes do merge, por decisão do aluno;
+  - o relatório tem 5 `\pendente` de verificação humana, mantidos por decisão do aluno;
+  - a revisão final opus da branch e a revisão do commit do PLANO foram puladas pelo prazo;
+  - o registro do Claude Cowork não foi incorporado ao relatório;
+  - o README (Task 7) continua pendente.
