@@ -40,7 +40,7 @@ Cerca de 75 segundos por slide, num ritmo de ~140 palavras por minuto. Os númer
 >
 > À direita, o mapa de 2025 previsto pelo modelo ao lado do MapBiomas *[apontar]*.
 >
-> Duas ressalvas importantes. Primeiro *[apontar o quadro vermelho]*: o teste também usa o MapBiomas como rótulo. Então eu meço o quanto o modelo concorda com o MapBiomas numa área nova, não a acurácia em campo. Segundo *[apontar a nota cinza]*: as outras baselines rodaram com uma semente só, então não tiro conclusão delas, nem para cima nem para baixo.
+> Duas ressalvas importantes. Primeiro *[apontar o quadro vermelho]*: o teste também usa o MapBiomas como rótulo. Então eu meço o quanto o modelo concorda com o MapBiomas numa área nova, não a acurácia em campo. Para ter uma medida independente, uma amostra de pontos de referência foi interpretada nas imagens do Google Earth, com apoio de IA e com a minha revisão: em 25 pontos com rótulo, P e B3 também empatam, e o próprio MapBiomas fica no mesmo nível do modelo. É uma amostra pequena, então não tiro conclusão. Segundo *[apontar a nota cinza]*: as outras baselines rodaram com uma semente só, então não tiro conclusão delas, nem para cima nem para baixo.
 
 ## Slide 4: aplicação e limitações (≈ 70 s)
 
@@ -48,7 +48,7 @@ Cerca de 75 segundos por slide, num ritmo de ~140 palavras por minuto. Os númer
 >
 > Por que quase tudo está vermelho? Porque o próprio MapBiomas dá alerta em 63 dos 68 imóveis avaliados: em 2025, a maioria das APPs das Posses ainda tinha menos de 70% de floresta. E também aqui P e B3 não se separam.
 >
-> As limitações *[apontar o quadro]*: a avaliação é circular; os pontos de referência interpretados à mão não ficaram prontos, então não medi se o ano de início está certo; e só usei Sentinel-2, porque o BDC não tem radar. Os próximos passos são justamente interpretar esses pontos, rodar mais sementes e trazer o Sentinel-1 de outra fonte.
+> As limitações *[apontar o quadro]*: a avaliação é circular; só 25 pontos de referência têm rótulo, interpretados por imagem e não em campo, e nenhum dos pontos completos tem início de regeneração, então ainda não medi se o ano de início está certo; e só usei Sentinel-2, porque o BDC não tem radar. Os próximos passos são ampliar esses pontos, de preferência com verificação em campo, rodar mais sementes e trazer o Sentinel-1 de outra fonte.
 >
 > Em resumo *[apontar a mensagem final]*: o pipeline funciona do satélite até o imóvel do CAR, mas o ganho da modelagem temporal ainda não foi demonstrado. Obrigado.
 
@@ -59,4 +59,5 @@ Cerca de 75 segundos por slide, num ritmo de ~140 palavras por minuto. Os númer
 - **"Por que o B2 tem número maior?"** Ele rodou com uma semente só. Sem a variação entre sementes, não sei se a diferença é real; por isso não afirmo nada sobre ele.
 - **"Por que não houve ganho do temporal?"** Não testei a causa. Uma explicação possível é que P e B3 recebem os mesmos 14 atributos anuais a 10 m no decodificador, o que pode reduzir o peso da cabeça temporal.
 - **"Por que não Sentinel-1, se o TerraFM é multissensor?"** O Brazil Data Cube não oferece Sentinel-1, e o código público do TerraFM não traz a fusão S1/S2.
-- **"Então o modelo serve para fiscalizar?"** Ainda não dá para dizer: as métricas medem a concordância com o MapBiomas. Para fiscalizar, é preciso medir contra pontos de referência independentes.
+- **"Então o modelo serve para fiscalizar?"** Ainda não dá para dizer: as métricas por pixel medem a concordância com o MapBiomas, e a amostra de pontos de referência (25 pontos com rótulo, interpretados por imagem) é pequena demais. Para fiscalizar, é preciso ampliar essa amostra, de preferência com campo.
+- **"Os pontos de referência mudam a ordem dos modelos?"** Nos pontos, B1 e B2 ficam à frente, mas com 25 pontos e o desvio entre sementes de P chegando a 0,0826 no F1, a diferença não permite concluir nada.

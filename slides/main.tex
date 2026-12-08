@@ -241,8 +241,10 @@ $\pm$ = desvio-padrão entre 3 sementes (barras pretas). A distância entre P e 
 \vspace{1.5mm}
 \begin{alertblock}{Atenção: a avaliação é circular}
 \tiny
-O teste também usa o MapBiomas como rótulo. As métricas medem o quanto o modelo \textbf{concorda com o MapBiomas} numa área nova, e não a acurácia em campo.
+O teste também usa o MapBiomas como rótulo. As métricas medem o quanto o modelo \textbf{concorda com o MapBiomas} numa área nova, e não a acurácia em campo.\\[0.5mm]
+Em \textbf{25 pontos de referência} interpretados por imagem, P e B3 também empatam, e o MapBiomas fica no mesmo nível de P: amostra pequena, \textbf{sem conclusão}.
 \end{alertblock}
+% 25 pontos: outputs/tables/f6_gold50_amostra.md (com_0_ou_1_test); empate e MapBiomas: article/tables/gold_test.tex e article/main.tex, Seção VI (Pontos de referência).
 
 \vspace{1mm}
 {\tiny\color{black!55}
@@ -283,8 +285,9 @@ No erro médio de $F_j$, as 3 rodadas de P e as 3 de B3 se sobrepõem: também a
 \vspace{1.5mm}
 \begin{alertblock}{Limitações e próximos passos}
 \tiny
-Teste circular (o rótulo é o MapBiomas) · pontos de referência não interpretados, por isso a acurácia do ano de início não foi medida · baselines e ablações com 1 semente · só Sentinel-2 (o BDC não tem Sentinel-1).\\[0.5mm]
-\textbf{Próximos passos:} interpretar os pontos de referência e medir contra eles; mais sementes; Sentinel-1 de outra fonte.
+Teste circular (o rótulo é o MapBiomas) · só 25 pontos de referência com rótulo, interpretados por imagem, e nenhum ponto completo tem início, por isso a acurácia do ano de início não foi medida · baselines e ablações com 1 semente · só Sentinel-2 (o BDC não tem Sentinel-1).\\[0.5mm]
+\textbf{Próximos passos:} ampliar os pontos de referência, com verificação em campo; mais sementes; Sentinel-1 de outra fonte.
+% 25 pontos e 17 completos sem início: outputs/tables/f6_gold50_amostra.md; article/main.tex, Seções IV (Métricas) e VII (Outras limitações).
 \end{alertblock}
 
 \vspace{1.5mm}

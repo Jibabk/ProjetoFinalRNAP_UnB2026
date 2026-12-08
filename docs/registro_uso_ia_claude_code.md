@@ -843,3 +843,12 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   A suíte passou com 447 testes, incluindo a proveniência dos números do artigo.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros: o PDF não foi compilado (não há LaTeX na máquina WSL); antes do auditor, a IA tinha descrito ao aluno a coluna do início como acerto do ano de início, o que estava errado.
+
+### [2026-12-07] Slides atualizados com os pontos de referência
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: atualizar os slides numa branch separada, porque ainda diziam que os pontos de referência não foram interpretados.
+- O que a IA fez: abriu a branch `slides-pontos-ref` a partir da `gold-ge-50`. Em `slides/main.tex`, acrescentou ao quadro "a avaliação é circular" (slide 3) uma frase sobre os 25 pontos e reescreveu o quadro de limitações e próximos passos (slide 4). Em `slides/roteiro_fala.md`, ajustou as falas dos slides 3 e 4 e as perguntas prováveis.
+- Resultado: os slides e o roteiro estão coerentes com o artigo da branch `gold-ge-50`. Os números citados (25 pontos, 0,0826) vêm de `outputs/tables/f6_gold50_amostra.md` e `f6_final_gold50_test.md`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: os slides não foram compilados (não há LaTeX no WSL), e o quadro do slide 3 pode ter estourado o espaço; o slide 3 ganhou cerca de 40 palavras de fala (uns 15 a 20 s).
