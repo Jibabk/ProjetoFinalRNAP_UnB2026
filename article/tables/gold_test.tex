@@ -1,0 +1,18 @@
+\begin{table}[htbp]
+\centering
+\small
+\caption{Desempenho nos pontos de referência do teste (Posses): 192 pares ponto-ano com rótulo 0 ou 1, de 25 pontos, dos quais 73 pares do estrato ganho; a coluna do início usa os 17 pontos com os nove anos rotulados, todos sem início, e mede só a ausência de início falso. Média e desvio padrão entre sementes quando há mais de uma. Máquina: NVIDIA GeForce RTX 5050.}
+\label{tab:gold_test}
+\begin{tabular}{lrrrrr}
+\hline
+modelo & n\_sementes & ref\_bal\_acc & ref\_f1 & ref\_gain\_f1 & ref\_onset\_exact \\
+\hline
+p\_mamba & 3 & 0,8046 $\pm$ 0,0625 & 0,7856 $\pm$ 0,0826 & 0,8672 $\pm$ 0,1173 & 0,7451 $\pm$ 0,0679 \\
+b3 & 3 & 0,8375 $\pm$ 0,0232 & 0,8429 $\pm$ 0,0116 & 0,9411 $\pm$ 0,0136 & 0,6078 $\pm$ 0,0679 \\
+p\_ltae & 1 & 0,8160 & 0,8263 & 0,9008 & 0,5882 \\
+b2 & 1 & 0,8907 & 0,8881 & 0,9333 & 0,8824 \\
+b1 & 1 & 0,9140 & 0,9444 & 0,9787 & 0,8824 \\
+ref\_mapbiomas & 1 & 0,8108 & 0,7667 & 0,8197 & 0,5882 \\
+\hline
+\end{tabular}
+\end{table}

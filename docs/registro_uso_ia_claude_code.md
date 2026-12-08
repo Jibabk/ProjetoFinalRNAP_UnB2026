@@ -772,3 +772,19 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Resultado: `gold_test.json` gravado em cada rodada, com o commit `d2aac9a` e `git_dirty` False. Tabelas novas em `outputs/tables/f6_gold50_test.md` e `f6_final_gold50_test.md`; as tabelas da F5 não mudaram. São n = 192 pares ponto-ano com 0 ou 1, 73 do estrato ganho e 17 pontos completos para a métrica de início. Todas as rodadas são da RTX 5050.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros: o n é pequeno (192 pares, só 17 pontos na métrica de início), e o desvio entre sementes do p_mamba nos pontos é grande; a ordem dos modelos nos pontos difere da ordem por pixel contra o MapBiomas; os rótulos vêm do Google Earth interpretado pela IA, com a revisão do aluno; só o split test foi avaliado (o val tem só 2 pontos da amostra).
+
+### [2026-12-07] Pontos de referência no artigo e auditoria
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: seguir para o passo 5 (levar ao artigo os resultados nos pontos de referência); quando o auditor terminar, corrigir, fazer o commit e abrir o PR da branch `gold-ge-50`.
+- O que a IA fez: criou `outputs/gold_interpretacao/resumo_amostra.py`, que grava `outputs/tables/f6_gold50_amostra.md` com o n por estrato e os pontos completos com e sem início. Acrescentou a tabela `gold_test` e as fontes de números em `configs/paper.yaml` e regenerou `article/tables/`. Editou `article/main.tex`: resumo, subseção "Pontos de referência" nos dados, Ref, métricas, circularidade, subseção de resultados, ano de início, discussão, divergências, limitações, conclusão e uso de IA. Rodou o agente `results-auditor` e corrigiu o que ele apontou. Atualizou no PLANO §3.4 que o aluno revisou e aprovou os rótulos.
+- Resultado: o auditor confirmou todos os números contra `outputs/`. As correções foram:
+  - o empate entre P e B3 agora vale só para a acurácia balanceada e o F1;
+  - o n passou a ser de 25 pontos, e não de 192 pares independentes (9 pontos no estrato de ganho);
+  - os 17 pontos completos não têm início, então a coluna do início mede só inícios falsos em séries estáveis, e o acerto do ano continua sem medida;
+  - a amostra é estratificada pelo MapBiomas e não ponderada;
+  - a divergência do MapBiomas está no mesmo nível da de P e pode vir em parte da própria referência.
+
+  A suíte passou com 447 testes, incluindo a proveniência dos números do artigo.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o PDF não foi compilado (não há LaTeX na máquina WSL); antes do auditor, a IA tinha descrito ao aluno a coluna do início como acerto do ano de início, o que estava errado.
