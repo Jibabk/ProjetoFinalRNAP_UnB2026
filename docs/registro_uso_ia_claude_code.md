@@ -721,6 +721,61 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - **Dependência do aluno:** o relatório de IA depende da cópia do registro do Claude Cowork (projeto "TCC Jean"), que a IA não acessa daqui.
   - **Execução:** a F6 será executada numa nova conversa, com o prompt gerado nesta sessão.
 
+### [2026-12-07] Slides da apresentação (4 slides)
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: montar os 4 slides planejados, "o mais didático possível", enquanto o aluno revisa o artigo (Task 4 da F6).
+- O que a IA fez:
+  - leu o PLANO (§5 e §7, linha da F6), o plano da F6 (que deixou os slides para uma tarefa à parte), o cronograma do roteiro ("4 slides e apresentação oral de 5 minutos"), `article/main.tex`, `article/tables/*.tex` e as figuras de `article/figures/`;
+  - escreveu o plano curto `docs/superpowers/plans/2026-12-07-slides.md`;
+  - criou `slides/main.tex` (Beamer 16:9, 4 quadros): problema e pergunta; método em 5 passos (congelado × treinado; P × B3); resultado P × B3 com gráfico de barras e desvios; indicador por APP, limitações e próximos passos;
+  - conferiu por grep que todo número de resultado dos slides aparece em `article/main.tex` ou `article/tables/*.tex`.
+- Resultado: `slides/main.tex` e o plano, ambos não versionados (sem commit). As figuras são lidas de `../article/figures/`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - **Não compilado:** não há LaTeX nas máquinas. O layout (texto que transborda, recorte `trim` da figura de APP) precisa ser conferido no Overleaf.
+  - **Interpretações a confirmar:** 4 quadros no total, com o título como faixa no quadro 1; `fig_trajectories` fora; P-LTAE, B2 e B1 só numa nota "1 semente, sem conclusão".
+  - **Fonte dos números:** esta máquina (GTX 1650) não tem as tabelas da F5. Os números vêm do artigo, que as copiou das tabelas auditadas da RTX 5050.
+
+### [2026-12-07] Roteiro de fala dos slides
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: escrever o roteiro de fala da apresentação de 5 minutos (oferecido pela IA ao entregar os slides).
+- O que a IA fez: criou `slides/roteiro_fala.md`, com a fala de cada um dos 4 slides (~75 s cada), indicações de onde apontar e respostas curtas a perguntas prováveis.
+- Resultado: `slides/roteiro_fala.md`, sem commit. Os números falados são os mesmos dos slides; nenhum número novo.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o tempo foi estimado pela contagem de palavras, não cronometrado.
+
+### [2026-12-07] Ajustes de layout no artigo (turma, Eq. 3, Tabelas I e II)
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: remover a turma pendente do cabeçalho; corrigir a Eq. (3) (ano de início) e as Tabelas I e II, que ultrapassam a largura da coluna no PDF.
+- O que a IA fez:
+  - `article/main.tex`: tirou "Turma: [turma]" do bloco do autor; quebrou a Eq. (3) em duas linhas (`aligned`); criou no preâmbulo o macro `\fittable`, que reduz um `tabular` só quando ele passa de `\linewidth` (uma coluna em `table`, a página em `table*`; a primeira versão usava `\columnwidth`, que não muda em `table*`, e foi corrigida na mesma sessão);
+  - `scripts/10_paper_assets.py`: opção `fit` por tabela, que envolve o `tabular` em `\fittable{...}`; `configs/paper.yaml`: `fit: true` em `final_test` e `ablations_test`;
+  - `article/tables/final_test.tex` e `ablations_test.tex`: editadas à mão, igual ao que o gerador produz (esta máquina não tem as tabelas da F5 para regenerar); nenhum número mudou;
+  - `tests/test_paper_assets.py`: dois testes novos (o `fit` não muda o conteúdo; as tabelas versionadas seguem a opção `fit` do config).
+- Resultado: mudanças na `main`, sem commit.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: não compilado (sem LaTeX). A Tabela III (APP, 8 colunas) provavelmente também passa da coluna e não foi alterada, porque não fazia parte do pedido.
+
+### [2026-12-07] Tabela III em duas colunas
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: fazer a Tabela III (indicador por APP) ocupar as duas colunas, na página seguinte.
+- O que a IA fez: opção `wide` no `scripts/10_paper_assets.py` (`table*` com `[t]`); `wide: true` e `fit: true` na tabela `app` de `configs/paper.yaml`; `article/tables/app.tex` editada à mão igual ao gerador (sem mudar números); teste novo para `wide` e teste das tabelas versionadas estendido.
+- Resultado: mudanças na `main`, sem commit.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: não compilado. Com 8 colunas, a tabela pode ainda ser reduzida pelo `\fittable` para caber na largura da página.
+
+### [2026-12-07] Posição das figuras e tabelas de Resultados
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: as figuras estavam partindo a lista de referências em dois blocos no PDF.
+- O que a IA fez: em `article/main.tex`, moveu os 7 flutuantes de Resultados (Tabelas I–III e as figuras `fig:maps_2025`, `fig:app_indicator`, `fig:onset` e `fig:trajectories`), que estavam todos depois da última subseção, para o início da seção ou da subseção que os cita. Só a posição mudou: o arquivo tem as mesmas linhas de antes, conferido por comparação. A numeração das figuras passou a seguir a ordem em que o texto as cita (mapa 2025, APP, ano de início, trajetórias).
+- Resultado: mudança na `main`, sem commit.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: não compilado. Se a lista de referências ainda for partida, a alternativa é um `\clearpage` antes das referências.
 ### [2026-12-07] Interpretação assistida dos 200 pontos de referência cegos
 - Etapa: dados
 - Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5

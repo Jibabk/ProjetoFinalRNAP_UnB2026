@@ -108,6 +108,36 @@ def test_tex_escapes(tmp_path):
     assert row[4] == "5419008"         # inteiro intacto
 
 
+def test_fit_wraps_tabular(tmp_path):
+    mod = _script()
+    rows = mod.read_md_table(_write(tmp_path))
+    plain = mod.md_to_tex(rows, COLS, "L.", "tab:t", note="máquina: M")
+    fitted = mod.md_to_tex(rows, COLS, "L.", "tab:t", note="máquina: M", fit=True)
+    assert "\\fittable" not in plain
+    assert "\\fittable{%\n\\begin{tabular}" in fitted and "\\end{tabular}\n}\n\\end{table}" in fitted
+    # o conteúdo da tabela não muda com o fit
+    assert _tex_rows(fitted) == _tex_rows(plain)
+
+
+def test_wide_uses_table_star(tmp_path):
+    mod = _script()
+    rows = mod.read_md_table(_write(tmp_path))
+    wide = mod.md_to_tex(rows, COLS, "L.", "tab:t", note="máquina: M", fit=True, wide=True)
+    assert wide.startswith("\\begin{table*}[t]\n") and wide.rstrip().endswith("\\end{table*}")
+    assert "\\begin{table}" not in wide and "\\end{table}" not in wide
+    plain = mod.md_to_tex(rows, COLS, "L.", "tab:t", note="máquina: M")
+    assert _tex_rows(wide) == _tex_rows(plain)
+
+
+def test_committed_tables_match_layout_config():
+    """As tabelas versionadas em article/tables seguem as opções fit e wide de configs/paper.yaml."""
+    cfg = yaml.safe_load((ROOT / "configs" / "paper.yaml").read_text(encoding="utf-8"))
+    for t in cfg["tables"]:
+        tex = (ROOT / cfg["out_tables"] / t["tex"]).read_text(encoding="utf-8")
+        assert ("\\fittable{%" in tex) == bool(t.get("fit", False)), t["tex"]
+        assert ("\\begin{table*}" in tex) == bool(t.get("wide", False)), t["tex"]
+
+
 def test_run_name_digits_kept():
     mod = _script()
     rows = [{"modelo": "p", "rodada": "20261204-1612_p_mamba"}]

@@ -1,0 +1,297 @@
+% Slides da apresentação oral (5 minutos, 4 slides), RNAP 2026/2, UnB.
+% Plano: docs/superpowers/plans/2026-12-07-slides.md.
+% Compilação: no Overleaf (pdfLaTeX), com a pasta article/figures/ no mesmo projeto,
+% porque as figuras são lidas de ../article/figures/ (veja \graphicspath abaixo).
+% Números: todos copiados de article/main.tex e article/tables/*.tex (tabelas auditadas da RTX 5050);
+% cada um tem a fonte num comentário. Nenhum número foi derivado (diferenças, ganhos etc.).
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{icomma}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\graphicspath{{../article/figures/}{article/figures/}{figures/}}
+
+% ---------------------------------------------------------------------
+% Aparência
+% ---------------------------------------------------------------------
+\definecolor{unbazul}{RGB}{0,63,122}
+\definecolor{mata}{RGB}{46,125,50}
+\definecolor{pasto}{RGB}{233,228,212}
+\colorlet{congeladofill}{blue!8}
+\colorlet{congeladodraw}{blue!60!black}
+\colorlet{treinadofill}{orange!15}
+\colorlet{treinadodraw}{orange!70!black}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{fg=white,bg=unbazul}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth,sep=2.5mm,leftskip=2mm,rightskip=2mm]{frametitle}%
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+}
+\setbeamercolor{footline}{fg=black!55}
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=3.5mm,dp=1.5mm,leftskip=4mm,rightskip=4mm]{footline}%
+    \tiny TerraFM-Temporal · Jean Bueno Karia · RNAP 2026/2 (UnB)\hfill\insertframenumber/\inserttotalframenumber
+  \end{beamercolorbox}%
+}
+\setbeamercolor{block title}{fg=white,bg=unbazul}
+\setbeamercolor{block body}{bg=unbazul!7}
+\setbeamercolor{block title alerted}{fg=white,bg=red!70!black}
+\setbeamercolor{block body alerted}{bg=red!6}
+\setbeamercolor{titulo}{fg=white,bg=unbazul}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded]
+
+% Legenda de cor (congelado × treinado), em linha com o texto
+\newcommand{\corcongelado}{\tikz[baseline=-0.6ex]\draw[fill=congeladofill,draw=congeladodraw] (0,-0.1) rectangle (0.35,0.12);}
+\newcommand{\cortreinado}{\tikz[baseline=-0.6ex]\draw[fill=treinadofill,draw=treinadodraw,thick] (0,-0.1) rectangle (0.35,0.12);}
+
+\begin{document}
+
+% =====================================================================
+% Slide 1: problema, lacuna e pergunta
+% =====================================================================
+\begin{frame}
+\vspace*{-2mm}
+\begin{beamercolorbox}[wd=\textwidth,sep=2.5mm,rounded=true]{titulo}
+{\large\bfseries TerraFM-Temporal}: modelagem temporal sobre um modelo de fundação\\
+para fiscalizar a restauração de APPs no Conservador das Águas (Extrema--MG)\\[1mm]
+{\scriptsize Jean Bueno Karia · Redes Neurais e Aprendizado Profundo 2026/2 · CiC/UnB}
+\end{beamercolorbox}
+
+\vspace{2mm}
+\begin{columns}[T,onlytextwidth]
+\column{0.50\textwidth}
+\textbf{\color{unbazul}O problema}
+\begin{itemize}\small
+\item O \textbf{PSA hídrico} paga o produtor rural que restaura a \textbf{APP} do imóvel: mata ciliar, nascente, topo de morro.
+\item Para pagar, é preciso verificar, imóvel a imóvel, se a APP \textbf{virou floresta}.
+\item Hoje isso é feito por \textbf{interpretação visual}: Ruggiero (2019) mapeou à mão 83 imóveis contratados e 83 de controle. É caro e difícil de repetir todo ano.
+% 83 + 83: article/main.tex, Introdução (Ruggiero, 2019).
+\end{itemize}
+
+\column{0.47\textwidth}
+\textbf{\color{unbazul}A lacuna: uma foto não mostra um processo}\\[1mm]
+\centering
+\begin{tikzpicture}[q/.style={minimum size=6.5mm, draw=black!50}]
+  % uma foto
+  \node[q, fill=pasto!50!mata] (foto) at (0,0) {};
+  \node[font=\scriptsize, align=center, below=1mm of foto] {\textbf{TerraFM}\\1 data\\= 1 \textit{foto}};
+  % um filme
+  \foreach \i/\c/\a in {0/pasto/2017, 1/pasto!70!mata/2019, 2/pasto!45!mata/2021, 3/pasto!20!mata/2023, 4/mata/2025}{
+    \node[q, fill=\c] (s\i) at (1.7+\i*0.8,0) {};
+    \node[font=\tiny, above=0.3mm of s\i] {\a};
+  }
+  \draw[-{Stealth[length=2mm]}, thick, mata] ([yshift=-1.5mm]s0.south west) -- ([yshift=-1.5mm]s4.south east);
+  \node[font=\scriptsize, align=center, below=4mm of s2] {\textbf{Regeneração}: pasto $\to$ floresta\\ao longo de anos = um \textit{filme}};
+\end{tikzpicture}
+
+\vspace{1mm}
+\raggedright\small
+O \textbf{TerraFM} (ICLR 2026) é um modelo de fundação para imagens de satélite, mas processa \textbf{uma data por vez}.
+\end{columns}
+
+\vspace{2mm}
+\begin{block}{Pergunta de pesquisa}
+\small Uma \textbf{cabeça temporal} treinada sobre o TerraFM \textbf{congelado} mapeia a floresta ano a ano melhor do que o próprio TerraFM aplicado \textbf{data a data}?
+\end{block}
+\end{frame}
+
+% =====================================================================
+% Slide 2: método
+% =====================================================================
+\begin{frame}
+\frametitle{Método: TerraFM em cada data, Mamba na sequência}
+\centering
+\begin{tikzpicture}[
+  node distance=3mm,
+  caixa/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, text width=23mm, minimum height=21mm, inner sep=2pt},
+  neutro/.style={caixa, fill=black!4, draw=black!40},
+  congelado/.style={caixa, fill=congeladofill, draw=congeladodraw},
+  treinado/.style={caixa, fill=treinadofill, draw=treinadodraw, thick},
+  seta/.style={-{Stealth[length=2mm]}, thick},
+  num/.style={circle, fill=unbazul, text=white, font=\scriptsize\bfseries, inner sep=0pt, minimum size=4.2mm}
+]
+\node[neutro] (s2) {\textbf{Imagens}\\Sentinel-2 do BDC\\207 composições\\de 16 dias\\(2017--2025)};
+\node[congelado, right=of s2] (fm) {\textbf{TerraFM-B}\\\textit{congelado}\\cada data vira\\14$\times$14 \textit{tokens}\\de 768 números};
+\node[treinado, right=of fm] (mb) {\textbf{Cabeça Mamba}\\lê a série de\\cada \textit{token}\\+ dia real da imagem\\pula datas nubladas};
+\node[treinado, right=of mb] (dec) {\textbf{Decodificador}\\volta de 160~m\\para 10~m\\(+ NDVI, NBR\\e bandas do ano)};
+\node[neutro, right=of dec] (out) {\textbf{Mapa anual}\\floresta / não floresta\\$\Downarrow$\\ano de início\\\% de floresta da APP};
+\foreach \n/\i in {s2/1, fm/2, mb/3, dec/4, out/5} \node[num] at (\n.north west) {\i};
+\draw[seta] (s2) -- (fm);
+\draw[seta] (fm) -- (mb);
+\draw[seta] (mb) -- (dec);
+\draw[seta] (dec) -- (out);
+\end{tikzpicture}
+% 207 composições de 16 dias, 2017-2025: article/main.tex, Seção III (Imagens: Brazil Data Cube).
+% 14x14 tokens de 768, 160 m por token: article/main.tex, Seção IV (Encoder: TerraFM-B congelado).
+% decodificador com NDVI, NBR e 12 bandas (14 atributos anuais) a 10 m: article/main.tex, Seção IV (Decodificador e perda).
+
+\vspace{1mm}
+{\scriptsize \corcongelado\ reaproveitado do artigo-base, sem treino \qquad \cortreinado\ treinado neste trabalho (a contribuição)}
+
+\vspace{2mm}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\begin{block}{Dados e avaliação}
+\scriptsize
+\begin{itemize}
+\item \textbf{Rótulo anual}: MapBiomas Coleção 11; floresta = classe 3 (silvicultura \emph{não} conta como floresta).
+\item \textbf{Treino} em Extrema e \textbf{teste} na sub-bacia das Posses, que o modelo nunca viu: 46 / 15 / 12 recortes (treino / validação / teste).
+% 46/15/12: article/main.tex, Seção III (Área de estudo e divisão espacial).
+\end{itemize}
+\end{block}
+
+\column{0.49\textwidth}
+\begin{block}{Comparação justa: P $\times$ B3}
+\scriptsize
+\centering
+\begin{tikzpicture}[
+  b/.style={draw, rounded corners=1.5pt, font=\tiny, inner sep=2pt, minimum height=4mm},
+  s/.style={-{Stealth[length=1.5mm]}}
+]
+\node[font=\tiny\bfseries, anchor=east] (lp) at (0,0) {P};
+\node[b, right=1mm of lp] (tp) {\textit{tokens}};
+\node[b, right=3mm of tp, fill=treinadofill, draw=treinadodraw, thick] (mp) {Mamba + data};
+\node[b, right=3mm of mp] (dp) {decodificador};
+\draw[s] (tp) -- (mp); \draw[s] (mp) -- (dp);
+\node[font=\tiny\bfseries, anchor=east] (lb) at (0,-0.6) {B3};
+\node[b, right=1mm of lb] (tb) {\textit{tokens}};
+\node[b, right=3mm of tb, fill=black!8] (mb3) {média do ano};
+\node[b, right=3mm of mb3] (db) {decodificador};
+\draw[s] (tb) -- (mb3); \draw[s] (mb3) -- (db);
+\end{tikzpicture}
+
+\raggedright
+Só a peça do meio muda: uma diferença entre P e B3 viria da \textbf{modelagem temporal}.
+Outras baselines: B1 (limiar de NDVI) e B2 (TempCNN treinada do zero).
+\end{block}
+\end{columns}
+\end{frame}
+
+% =====================================================================
+% Slide 3: resultado
+% =====================================================================
+\begin{frame}
+\frametitle{Resultado: P e B3 empatam; a H1 não se confirmou}
+\begin{columns}[T,onlytextwidth]
+\column{0.44\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar,
+  width=\linewidth, height=39mm,
+  bar width=6.5mm,
+  ymin=0.78, ymax=0.92,
+  xmin=0.5, xmax=2.5,
+  xtick={1,2},
+  xticklabels={Acurácia balanceada, F1 da floresta},
+  x tick label style={font=\scriptsize},
+  y tick label style={font=\tiny, /pgf/number format/fixed, /pgf/number format/precision=2, /pgf/number format/zerofill, /pgf/number format/use comma, /pgf/number format/1000 sep={}},
+  ylabel={eixo começa em 0,78},
+  ylabel style={font=\tiny},
+  ymajorgrids, grid style={black!12},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=1, font=\tiny, draw=none},
+  legend image code/.code={\draw[#1] (0cm,-0.08cm) rectangle (0.25cm,0.1cm);},
+]
+% P: f5_final_test (article/tables/final_test.tex, linha p_mamba): bal_acc 0,8902 ± 0,0082; f1_forest 0,8123 ± 0,0074; 3 sementes.
+\addplot[fill=orange!70, draw=treinadodraw,
+  error bars/.cd, y dir=both, y explicit, error bar style={black, thick}]
+  coordinates {(1,0.8902) +- (0,0.0082) (2,0.8123) +- (0,0.0074)};
+% B3: article/tables/final_test.tex, linha b3: bal_acc 0,8878 ± 0,0025; f1_forest 0,8065 ± 0,0069; 3 sementes.
+\addplot[fill=blue!35, draw=congeladodraw,
+  error bars/.cd, y dir=both, y explicit, error bar style={black, thick}]
+  coordinates {(1,0.8878) +- (0,0.0025) (2,0.8065) +- (0,0.0069)};
+\legend{P (TerraFM + Mamba + dia real), B3 (TerraFM data a data)}
+\end{axis}
+\end{tikzpicture}
+
+{\tiny
+\begin{tabular}{lcc}
+ & \textbf{Acurácia bal.} & \textbf{F1 floresta}\\
+P  & 0,8902 $\pm$ 0,0082 & 0,8123 $\pm$ 0,0074\\
+B3 & 0,8878 $\pm$ 0,0025 & 0,8065 $\pm$ 0,0069\\
+\end{tabular}
+\par}
+% Fonte da tabela: article/tables/final_test.tex (linhas p_mamba e b3).
+
+\vspace{1mm}
+\begin{block}{Como ler}
+\tiny
+$\pm$ = desvio-padrão entre 3 sementes (barras pretas). A distância entre P e B3 é menor que a soma dos desvios: \textbf{empate}. A hipótese H1 (o temporal melhora o mapa) \textbf{não se confirmou}.
+\end{block}
+
+\column{0.53\textwidth}
+\centering
+\includegraphics[width=\linewidth]{fig_maps_2025.png}\\[-0.5mm]
+{\tiny Posses (teste), 2025: mapa previsto por P (esq.) e MapBiomas (dir.). P com semente 2026.}
+% figura: article/figures/fig_maps_2025.png; legenda: article/main.tex, Fig. fig:maps_2025.
+
+\vspace{1.5mm}
+\begin{alertblock}{Atenção: a avaliação é circular}
+\tiny
+O teste também usa o MapBiomas como rótulo. As métricas medem o quanto o modelo \textbf{concorda com o MapBiomas} numa área nova, e não a acurácia em campo.
+\end{alertblock}
+
+\vspace{1mm}
+{\tiny\color{black!55}
+Com 1 semente só, \textbf{sem conclusão}: P-LTAE 0,9008; B2 0,9049; B1 0,8516 (acurácia balanceada).\par}
+% article/tables/final_test.tex, linhas p_ltae (0,9008), b2 (0,9049), b1 (0,8516); n_sementes = 1.
+\end{columns}
+\end{frame}
+
+% =====================================================================
+% Slide 4: aplicação por APP, limitações e próximos passos
+% =====================================================================
+\begin{frame}
+\frametitle{Aplicação: um alerta por imóvel do CAR, e o que ainda falta}
+\begin{columns}[T,onlytextwidth]
+\column{0.37\textwidth}
+\centering
+\includegraphics[height=60mm, trim=140bp 0bp 35bp 0bp, clip]{fig_app_indicator.png}\\[-0.5mm]
+{\tiny Fração de floresta $F_j$ da APP de cada imóvel (P, 2025). Contorno vermelho: alerta ($F_j<0{,}7$).}
+% figura: article/figures/fig_app_indicator.png (300 dpi; o trim corta só margem branca); legenda: article/main.tex, Fig. fig:app_indicator.
+
+\column{0.60\textwidth}
+\begin{block}{Como sai o alerta}
+\scriptsize
+$F_j = \dfrac{\text{pixels previstos como floresta na APP do imóvel } j}{\text{pixels da APP do imóvel } j}$ \quad (em 2025)
+\quad $\Rightarrow$ \quad \textbf{alerta} se $F_j<\lambda=0{,}7$.\\[0.5mm]
+Entram 68 dos 72 imóveis com APP nas Posses (os que têm dados suficientes).
+% 72 imóveis e 68 avaliados: article/main.tex, Seção VI (Indicador por APP); λ = 0,7: configs/analysis.yaml e article/main.tex, Seção IV.
+\end{block}
+
+\vspace{1mm}
+{\scriptsize
+\textbf{\color{unbazul}Por que quase tudo é vermelho?} O próprio MapBiomas dá \textbf{63 alertas em 68} imóveis: em 2025, a maioria das APPs das Posses tinha menos de 70\% de floresta.
+No erro médio de $F_j$, as 3 rodadas de P e as 3 de B3 se sobrepõem: também aqui P e B3 não se separam.
+\par}
+% 63 alertas da referência em 68 unidades: article/tables/app.tex, coluna alertas_ref_0.7 (63) e article/main.tex, Seção VI (68).
+% sobreposição do erro médio de F_j: article/tables/app.tex, coluna mae_F (p_mamba 0,0903/0,1064/0,1138; b3 0,1111/0,1240/0,1139); article/main.tex, Seção VI.
+
+\vspace{1.5mm}
+\begin{alertblock}{Limitações e próximos passos}
+\tiny
+Teste circular (o rótulo é o MapBiomas) · pontos de referência não interpretados, por isso a acurácia do ano de início não foi medida · baselines e ablações com 1 semente · só Sentinel-2 (o BDC não tem Sentinel-1).\\[0.5mm]
+\textbf{Próximos passos:} interpretar os pontos de referência e medir contra eles; mais sementes; Sentinel-1 de outra fonte.
+\end{alertblock}
+
+\vspace{1.5mm}
+\begin{beamercolorbox}[wd=\linewidth,sep=1.5mm,rounded=true]{titulo}
+\scriptsize\textbf{Mensagem final:} o pipeline funciona do satélite até o imóvel do CAR; o ganho da modelagem temporal ainda não foi demonstrado.
+\end{beamercolorbox}
+\end{columns}
+\end{frame}
+
+\end{document}

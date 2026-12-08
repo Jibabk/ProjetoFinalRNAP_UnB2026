@@ -19,13 +19,23 @@
 \newcommand{\pendente}[1]{\textcolor{red}{[#1]}}
 % Citações no formato ABNT (AUTOR, ano), conforme o enunciado do projeto.
 \setlength{\bibsep}{3pt}
+% Tabelas geradas com "fit: true" (configs/paper.yaml): reduz o tabular só se ele passar da largura disponível.
+% \linewidth vale uma coluna em table e a página inteira em table* (\columnwidth não muda em table*).
+\newsavebox{\fittablebox}
+\newcommand{\fittable}[1]{%
+  \sbox{\fittablebox}{#1}%
+  \ifdim\wd\fittablebox>\linewidth
+    \resizebox{\linewidth}{!}{\usebox{\fittablebox}}%
+  \else
+    \usebox{\fittablebox}%
+  \fi}
 
 \begin{document}
 
 \title{TerraFM-Temporal: Modelagem Temporal sobre um Modelo de Fundação Multissensor para Fiscalizar a Restauração de APPs no Programa Produtor de Água}
 
 \author{\IEEEauthorblockN{Jean Bueno Karia}
-\IEEEauthorblockA{\textit{Matrícula: 211055290} \quad \textit{Turma: \pendente{turma}} \\
+\IEEEauthorblockA{\textit{Matrícula: 211055290} \\
 \textit{Redes Neurais e Aprendizado Profundo, 2026/2 --- Prof. Díbio}\\
 \textit{Departamento de Ciência da Computação (CiC)} \\
 \textit{Universidade de Brasília (UnB)}\\
@@ -207,7 +217,10 @@ Só a cabeça temporal e o decodificador são treinados. O otimizador é o AdamW
 
 O ano de início da regeneração do pixel $p$ é o primeiro ano em que o pixel passa de não floresta a floresta e permanece floresta por pelo menos $k$ anos seguidos dentro da série:
 \begin{equation}
-a^{*}_p = \min\left\{a\in\{2018,\dots,2024\} : \hat{y}_{p,a-1}=0,\ \hat{y}_{p,a'}=1\ \forall a' \in [a, a+k-1]\right\},\label{eq:inicio}
+\begin{aligned}
+a^{*}_p = \min\bigl\{\, a\in\{2018,\dots,2024\} :\ & \hat{y}_{p,a-1}=0,\\
+& \hat{y}_{p,a'}=1\ \forall a' \in [a, a+k-1] \,\bigr\},
+\end{aligned}\label{eq:inicio}
 \end{equation}
 em que só valem os anos $a$ com $a+k-1\le 2025$. Usa-se $k=2$; a sensibilidade a $k=3$ é analisada na Seção~\ref{sec:resultados}. Se nenhum ano satisfaz a condição, o pixel não tem início. A idade da regeneração é $2025-a^{*}_p$. Como a série começa em 2017, uma regeneração anterior a esse ano aparece como floresta estável, sem idade estimada.
 % fonte: src/terrafm_temporal/postprocess.py L7-38 (onset_year: first=2018, last=2024, k=2; anos além do último não valem; regeneration_age com ref_year 2025);
@@ -312,7 +325,20 @@ Os rótulos de treino e os de teste por pixel são o MapBiomas. As métricas por
 % =====================================================================
 \section{Resultados}\label{sec:resultados}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_maps_2025.png}
+\caption{Mapa de floresta de 2025 previsto por P (à esquerda) e rótulo do MapBiomas no mesmo ano (à direita), com o contorno da sub-bacia do Ribeirão das Posses. Rodada de P com semente 2026, na RTX 5050.}
+% figura: configs/analysis.yaml L9 (figure_run: outputs/runs/20261204-1612_p_mamba, P semente 2026, escolhida sem olhar métrica do test);
+% máquina: outputs/runs/20261204-1612_p_mamba/config.yaml L25 (gpu NVIDIA GeForce RTX 5050); scripts/09_figures.py L3.
+\label{fig:maps_2025}
+\end{figure*}
+
+
 \subsection{Mapa anual de floresta}
+
+\input{tables/final_test}
+
 
 A Tabela~\ref{tab:final_test} resume o desempenho no teste. Nas três sementes, P obteve acurácia balanceada de 0,8902~$\pm$~0,0082 e F1 de floresta de 0,8123~$\pm$~0,0074. B3 obteve 0,8878~$\pm$~0,0025 e 0,8065~$\pm$~0,0069. O $\pm$ é o desvio padrão amostral das três sementes. Nas duas métricas, a diferença entre as médias de P e de B3 não passa da soma dos dois desvios, de modo que P e B3 empatam dentro do desvio entre sementes.
 % f5_final_test.md, linha p_mamba, colunas bal_acc (0.8902 ± 0.0082) e f1_forest (0.8123 ± 0.0074), n_sementes 3;
@@ -323,11 +349,42 @@ P-LTAE (0,9008 e 0,8174), B2 (0,9049 e 0,8273) e B1 (0,8516 e 0,7260) têm uma s
 
 \subsection{Ablações}
 
+\input{tables/ablations_test}
+
+
 Na Tabela~\ref{tab:ablations_test}, cada linha é uma única rodada com a semente 2026. A linha de P é a rodada de semente 2026 (0,8940 de acurácia balanceada e 0,8208 de F1), e não a média da Tabela~\ref{tab:final_test}. Com a data nominal, a rodada obteve 0,8935 e 0,8008; sem codificação de data, 0,8668 e 0,7543; com a L-TAE (A2), 0,9008 e 0,8174; e mantendo os passos nublados (A3), 0,8823 e 0,7652. Como cada variante tem uma só rodada, a variação entre sementes de cada uma é desconhecida, e as diferenças não são atribuídas à data, ao codificador ou à máscara.
 % f5_ablations_test.md, colunas bal_acc e f1_forest: linha p_mamba (rodada 20261204-1612_p_mamba: 0.8940, 0.8208); p_mamba_a1_nominal (0.8935, 0.8008);
 % p_mamba_a1_nodate (0.8668, 0.7543); p_ltae (0.9008, 0.8174); p_mamba_a3_keep (0.8823, 0.7652). Uma semente: sem afirmação causal.
 
 \subsection{Indicador por APP}
+
+\input{tables/app}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_app_indicator.png}
+\caption{Fração de floresta $F_j$ por imóvel (APP) prevista por P na sub-bacia do Ribeirão das Posses; o contorno vermelho marca os alertas ($F_j<\lambda$). Ano de referência 2025, $\lambda=0{,}7$; rodada de P com semente 2026, na RTX 5050.}
+% ano: configs/analysis.yaml L2 (ref_year 2025); λ = 0,7: scripts/09_figures.py L10 e L39 (ALERT_LAMBDA); rodada: configs/analysis.yaml L9; máquina: config.yaml da rodada, L25.
+\label{fig:app_indicator}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_onset.png}
+\caption{Ano de início da regeneração previsto por P, com o contorno da sub-bacia do Ribeirão das Posses, com $k=2$. Rodada de P com semente 2026, na RTX 5050.}
+% k = 2: scripts/09_figures.py L9 e L135; rodada: configs/analysis.yaml L9 (figure_run); máquina: config.yaml da rodada, L25.
+\label{fig:onset}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_trajectories.png}
+\caption{Trajetórias anuais de pixels selecionados: mediana anual do NDVI, previsão de floresta de P e rótulo do MapBiomas; a linha tracejada marca o ano de início previsto ($k=2$). Os seis pixels foram sorteados, com a semente 2026, entre os pixels de APP do teste com início previsto por P entre 2018 e 2024, sem olhar métrica nem rótulo. Rodada de P com semente 2026, na RTX 5050.}
+% critério: scripts/09_figures.py L11-12 e L169-187 (sorteio só com a semente); n = 6 e seed 2026: configs/analysis.yaml L7-9 (trajectories);
+% k = 2: scripts/09_figures.py L9 (onset gravado em pred_test/); rodada: configs/analysis.yaml L9; máquina: config.yaml da rodada, L25.
+\label{fig:trajectories}
+\end{figure*}
+
 
 Dos 72 imóveis com APP nas Posses, 68 têm pelo menos 10 pixels válidos e entram nas métricas da Tabela~\ref{tab:app}, que traz uma linha por rodada, sem média por modelo. A linha do MapBiomas tem erro 0,0000 e concordância 1,0000 por construção, porque é a própria referência. As três rodadas de P têm erro médio de $F_j$ de 0,0903, 0,1064 e 0,1138, e as três de B3, de 0,1111, 0,1240 e 0,1139; com essa sobreposição entre as rodadas, a tabela não separa P de B3. Com $\lambda=0{,}7$, a própria referência emite 63 alertas entre as 68 unidades. Segundo o MapBiomas, portanto, a maior parte das APPs das Posses tinha menos de 70\% de floresta em 2025, e a concordância nesse limiar deve ser lida junto com esse número. A Fig.~\ref{fig:app_indicator} mostra $F_j$ por imóvel para a rodada de P de semente 2026.
 % 72 imóveis: outputs/logs/f5_app_units.log, linha 1 (n=72), já citado na Seção III; 68: f5_app.md, coluna n_units (68 em todas as linhas); mínimo de 10 pixels: rodapé de f5_app.md.
@@ -353,47 +410,8 @@ No estrato de ganho, com 9 pontos, o F1 de floresta foi de 0,8672~$\pm$~0,1173 p
 % Empate P x B3: |0.8375 - 0.8046| = 0.0329 < 0.0625 + 0.0232; |0.8429 - 0.7856| = 0.0573 < 0.0826 + 0.0116 (regra de superioridade do contrato).
 % 192: f6_gold50_test.md (ref_n); 17: gold_test.json (onset_exact.n); "seis pontos percentuais" = 1/17. Tolerância de um ano: colunas ref_onset_pm1 = ref_onset_exact em todas as linhas de f6_final_gold50_test.md.
 
-\input{tables/final_test}
-
-\input{tables/ablations_test}
-
-\input{tables/app}
-
 \input{tables/gold_test}
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.85\textwidth]{figures/fig_maps_2025.png}
-\caption{Mapa de floresta de 2025 previsto por P (à esquerda) e rótulo do MapBiomas no mesmo ano (à direita), com o contorno da sub-bacia do Ribeirão das Posses. Rodada de P com semente 2026, na RTX 5050.}
-% figura: configs/analysis.yaml L9 (figure_run: outputs/runs/20261204-1612_p_mamba, P semente 2026, escolhida sem olhar métrica do test);
-% máquina: outputs/runs/20261204-1612_p_mamba/config.yaml L25 (gpu NVIDIA GeForce RTX 5050); scripts/09_figures.py L3.
-\label{fig:maps_2025}
-\end{figure*}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/fig_onset.png}
-\caption{Ano de início da regeneração previsto por P, com o contorno da sub-bacia do Ribeirão das Posses, com $k=2$. Rodada de P com semente 2026, na RTX 5050.}
-% k = 2: scripts/09_figures.py L9 e L135; rodada: configs/analysis.yaml L9 (figure_run); máquina: config.yaml da rodada, L25.
-\label{fig:onset}
-\end{figure}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=\columnwidth]{figures/fig_app_indicator.png}
-\caption{Fração de floresta $F_j$ por imóvel (APP) prevista por P na sub-bacia do Ribeirão das Posses; o contorno vermelho marca os alertas ($F_j<\lambda$). Ano de referência 2025, $\lambda=0{,}7$; rodada de P com semente 2026, na RTX 5050.}
-% ano: configs/analysis.yaml L2 (ref_year 2025); λ = 0,7: scripts/09_figures.py L10 e L39 (ALERT_LAMBDA); rodada: configs/analysis.yaml L9; máquina: config.yaml da rodada, L25.
-\label{fig:app_indicator}
-\end{figure}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{figures/fig_trajectories.png}
-\caption{Trajetórias anuais de pixels selecionados: mediana anual do NDVI, previsão de floresta de P e rótulo do MapBiomas; a linha tracejada marca o ano de início previsto ($k=2$). Os seis pixels foram sorteados, com a semente 2026, entre os pixels de APP do teste com início previsto por P entre 2018 e 2024, sem olhar métrica nem rótulo. Rodada de P com semente 2026, na RTX 5050.}
-% critério: scripts/09_figures.py L11-12 e L169-187 (sorteio só com a semente); n = 6 e seed 2026: configs/analysis.yaml L7-9 (trajectories);
-% k = 2: scripts/09_figures.py L9 (onset gravado em pred_test/); rodada: configs/analysis.yaml L9; máquina: config.yaml da rodada, L25.
-\label{fig:trajectories}
-\end{figure*}
 
 % =====================================================================
 \section{Discussão e Limitações}\label{sec:discussao}
