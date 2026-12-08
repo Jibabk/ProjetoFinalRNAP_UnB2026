@@ -721,6 +721,31 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - **Dependência do aluno:** o relatório de IA depende da cópia do registro do Claude Cowork (projeto "TCC Jean"), que a IA não acessa daqui.
   - **Execução:** a F6 será executada numa nova conversa, com o prompt gerado nesta sessão.
 
+### [2026-12-07] Slides da apresentação (4 slides)
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: montar os 4 slides planejados, "o mais didático possível", enquanto o aluno revisa o artigo (Task 4 da F6).
+- O que a IA fez:
+  - leu o PLANO (§5 e §7, linha da F6), o plano da F6 (que deixou os slides para uma tarefa à parte), o cronograma do roteiro ("4 slides e apresentação oral de 5 minutos"), `article/main.tex`, `article/tables/*.tex` e as figuras de `article/figures/`;
+  - escreveu o plano curto `docs/superpowers/plans/2026-12-07-slides.md`;
+  - criou `slides/main.tex` (Beamer 16:9, 4 quadros): problema e pergunta; método em 5 passos (congelado × treinado; P × B3); resultado P × B3 com gráfico de barras e desvios; indicador por APP, limitações e próximos passos;
+  - conferiu por grep que todo número de resultado dos slides aparece em `article/main.tex` ou `article/tables/*.tex`.
+- Resultado: `slides/main.tex` e o plano, ambos não versionados (sem commit). As figuras são lidas de `../article/figures/`.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros:
+  - **Não compilado:** não há LaTeX nas máquinas. O layout (texto que transborda, recorte `trim` da figura de APP) precisa ser conferido no Overleaf.
+  - **Interpretações a confirmar:** 4 quadros no total, com o título como faixa no quadro 1; `fig_trajectories` fora; P-LTAE, B2 e B1 só numa nota "1 semente, sem conclusão".
+  - **Fonte dos números:** esta máquina (GTX 1650) não tem as tabelas da F5. Os números vêm do artigo, que as copiou das tabelas auditadas da RTX 5050.
+
+### [2026-12-07] Roteiro de fala dos slides
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: escrever o roteiro de fala da apresentação de 5 minutos (oferecido pela IA ao entregar os slides).
+- O que a IA fez: criou `slides/roteiro_fala.md`, com a fala de cada um dos 4 slides (~75 s cada), indicações de onde apontar e respostas curtas a perguntas prováveis.
+- Resultado: `slides/roteiro_fala.md`, sem commit. Os números falados são os mesmos dos slides; nenhum número novo.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o tempo foi estimado pela contagem de palavras, não cronometrado.
+
 ### [2026-12-07] Ajustes de layout no artigo (turma, Eq. 3, Tabelas I e II)
 - Etapa: escrita
 - Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
