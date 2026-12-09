@@ -7,6 +7,8 @@ ref_onset_exact | ref_onset_pm1``; ``média ± desvio`` com 4 casas, e só o val
 (``kind: ref``) ``bal_acc`` e ``f1_forest`` ficam "—", como na F4; ``ref_*`` ficam "—" se alguma rodada do
 grupo não tiver pontos de referência interpretados. Falha se as rodadas forem de GPUs diferentes ou se um
 grupo misturar modelos. Grava ``paths.tables/<--table>.md`` e imprime ``FINAL group=<nome> n=<n>`` e ``DONE``.
+``--gold-tag <tag>`` (amostra ampliada, PLANO §3.4, 2026-12-09): lê ``gold_<tag>_<split>.json`` no lugar de
+``gold_<split>.json`` e falha se ele faltar.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ import json
 import numpy as np
 import yaml
 
+from terrafm_temporal.evaluate import gold_file_name
 from terrafm_temporal.utils import load_config, repo_path
 
 DASH = "—"
@@ -53,7 +56,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--group", action="append", required=True, help="<nome>=<pasta>[,<pasta>...] (repetível)")
     ap.add_argument("--split", required=True, choices=["val", "test"])
     ap.add_argument("--table", required=True, help="nome do arquivo em paths.tables, sem extensão")
+    ap.add_argument("--gold-tag", default=None, help="lê gold_<tag>_<split>.json (PLANO §3.4, 2026-12-09)")
     args = ap.parse_args(argv)
+    try:
+        gold_name = gold_file_name(args.split, args.gold_tag)
+    except ValueError as e:
+        raise SystemExit(str(e))
 
     data_cfg = load_config(args.config)
     groups = [_parse_group(g) for g in args.group]
@@ -73,7 +81,9 @@ def main(argv: list[str] | None = None) -> int:
             if "gold" not in res:
                 raise SystemExit(f"{path} is missing the key \"gold\"")
             gold = res["gold"]
-            gold_path = d / f"gold_{args.split}.json"
+            gold_path = d / gold_name
+            if args.gold_tag is not None and not gold_path.exists():
+                raise SystemExit(f"--gold-tag {args.gold_tag} needs {gold_path}")
             if gold_path.exists():
                 gold_res = _read_json(gold_path)
                 if "gold" not in gold_res:

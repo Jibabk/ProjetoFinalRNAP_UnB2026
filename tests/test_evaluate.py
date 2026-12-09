@@ -700,3 +700,50 @@ def test_gold_eval_path_prefers_gold_eval():
     from terrafm_temporal.utils import repo_path
     assert gold_eval_path({"paths": {"gold": "a.csv"}}) == repo_path("a.csv")
     assert gold_eval_path({"paths": {"gold": "a.csv", "gold_eval": "b.csv"}}) == repo_path("b.csv")
+
+
+def test_gold_from_preds_tag_writes_tagged_file(tmp_path, stub_model):
+    """--gold-tag (PLANO §3.4, 2026-12-09): grava gold_<tag>_<split>.json e não toca em gold_<split>.json."""
+    data_cfg, run, years = _make_run(tmp_path, splits={"r000c000": "test"})
+    g = Grid.from_config(data_cfg)
+    lon, lat = Transformer.from_crs(g.crs_wkt, 4326, always_xy=True).transform(0.5 * g.res, -5.5 * g.res)
+    ys = {f"y{a}": [0 if a == years[0] else 1] if a in years else [np.nan] for a in YEARS}
+    pd.DataFrame({"id": ["P1"], "lon": [lon], "lat": [lat], "estrato": ["ganho"], **ys, "fonte": [""],
+                  "obs": [""]}).to_csv(data_cfg["paths"]["gold"], index=False)
+    ev.evaluate_run(run, data_cfg, "test")
+    ev.gold_from_preds(run, data_cfg, "test")
+    before = _snapshot(run)
+    gold = ev.gold_from_preds(run, data_cfg, "test", tag="ext")
+    after = _snapshot(run)
+    assert set(after) - set(before) == {"gold_ext_test.json"}
+    assert {k: v for k, v in after.items() if k != "gold_ext_test.json"} == before
+    assert json.loads((run / "gold_ext_test.json").read_text(encoding="utf-8"))["gold"] == gold
+    with pytest.raises(ValueError):
+        ev.gold_from_preds(run, data_cfg, "test", tag="../x")
+
+
+def test_from_eval_gold_tag_uses_tagged_file(tmp_path, monkeypatch):
+    mod = _load_script()
+    (run,) = _fake_runs(tmp_path, ["p_mamba"])
+    _eval_json(run, gold="not_interpreted")
+    (run / "gold_test.json").write_text(json.dumps({"split": "test", "gold": GOLD}), encoding="utf-8")
+    other = {**GOLD, "annual": {**GOLD["annual"], "bal_acc": 0.5}}
+    cfg = tmp_path / "data.yaml"
+    cfg.write_text(yaml.safe_dump({"paths": {"tables": str(tmp_path / "tables")}}), encoding="utf-8")
+    args = ["--config", str(cfg), "--split", "test", "--table", "t", "--from-eval", str(run), "--gold-tag", "ext"]
+    with pytest.raises(SystemExit):  # sem gold_ext_test.json e sem --gold: erro, não cai no gold_test.json
+        mod.main(args)
+
+    def fake_gold(run_dir, data_cfg, split, tag=None):
+        assert tag == "ext"
+        (Path(run_dir) / f"gold_{tag}_{split}.json").write_text(json.dumps({"split": split, "gold": other}))
+        return other
+
+    monkeypatch.setattr(mod, "gold_from_preds", fake_gold)
+    before = _snapshot(run)
+    assert mod.main([*args, "--gold"]) == 0
+    after = _snapshot(run)
+    assert set(after) - set(before) == {"gold_ext_test.json"}
+    assert {k: v for k, v in after.items() if k != "gold_ext_test.json"} == before
+    t = _cells((tmp_path / "tables" / "t.md").read_text(encoding="utf-8"))
+    assert t[run.name][5] == "0.5000"

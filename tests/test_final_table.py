@@ -131,3 +131,17 @@ def test_final_table_rejects_repeated_folder(tmp_path):
         _script().main(_cfg(tmp_path) + ["--group", f"P={a}", "--group", f"B3={b},{a}"])
     assert "more than once" in str(e.value)
     assert not (tmp_path / "tables").exists()
+
+
+def test_final_table_gold_tag(tmp_path):
+    """--gold-tag ext lê gold_ext_<split>.json e falha se faltar (PLANO §3.4, 2026-12-09)."""
+    a = _run(tmp_path, "20260101-0000_p", "p_mamba", 0.9, 0.8, gold=GOLD, gold_file=GOLD)
+    args = _cfg(tmp_path) + ["--group", f"P={a}", "--gold-tag", "ext"]
+    with pytest.raises(SystemExit):
+        _script().main(args)
+    ext = {**GOLD, "gain_f1": {"value": 0.25, "n": 8}}
+    (a / "gold_ext_test.json").write_text(json.dumps({"split": "test", "gold": ext}), encoding="utf-8")
+    assert _script().main(args) == 0
+    assert _rows(tmp_path)[2][4:] == ["0.9000", "0.8000", "0.2500", "0.5000", "0.7500"]
+    with pytest.raises(SystemExit):
+        _script().main(_cfg(tmp_path) + ["--group", f"P={a}", "--gold-tag", "a/b"])

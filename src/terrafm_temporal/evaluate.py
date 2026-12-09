@@ -330,11 +330,22 @@ def _gold_of_pred_dir(data_cfg: dict, split: str, aoi: str, pred_dir: Path) -> d
     return gold_metrics(pts, zs, years)
 
 
-def gold_from_preds(run_dir: Path, data_cfg: dict, split: str) -> dict | str:
-    """Mede nos pontos de referência a partir de ``run_dir/pred_<split>/`` e grava ``gold_<split>.json``.
+def gold_file_name(split: str, tag: str | None = None) -> str:
+    """``gold_<split>.json``, ou ``gold_<tag>_<split>.json`` com ``tag`` (amostra ampliada, PLANO §3.4, 2026-12-09)."""
+    if tag is None:
+        return f"gold_{split}.json"
+    if not tag.isalnum():
+        raise ValueError(f"gold tag must be alphanumeric, got {tag!r}")
+    return f"gold_{tag}_{split}.json"
 
-    Não prediz e nunca escreve em ``eval_*.json`` nem em ``pred_*/`` (proveniência das rodadas da F3).
+
+def gold_from_preds(run_dir: Path, data_cfg: dict, split: str, tag: str | None = None) -> dict | str:
+    """Mede nos pontos de referência a partir de ``run_dir/pred_<split>/`` e grava ``gold_file_name(split, tag)``.
+
+    Não prediz e nunca escreve em ``eval_*.json`` nem em ``pred_*/`` (proveniência das rodadas da F3). Com ``tag``,
+    não toca em ``gold_<split>.json``.
     """
+    name = gold_file_name(split, tag)
     run_dir = Path(run_dir)
     aoi = _check_aoi(_run_config(run_dir), None)
     pred_dir = run_dir / f"pred_{split}"
@@ -342,7 +353,7 @@ def gold_from_preds(run_dir: Path, data_cfg: dict, split: str) -> dict | str:
         raise FileNotFoundError(f"no predictions to measure: {pred_dir}")
     gold = _gold_of_pred_dir(data_cfg, split, aoi, pred_dir)
     result = {"split": split, **git_info(), "gold": gold}
-    (run_dir / f"gold_{split}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    (run_dir / name).write_text(json.dumps(result, indent=2), encoding="utf-8")
     return gold
 
 

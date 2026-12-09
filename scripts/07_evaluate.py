@@ -5,6 +5,8 @@
   e só o usa na tabela. Nada é gravado na pasta da rodada.
 - ``--gold``: depois, para todas as rodadas, mede nos pontos de referência a partir de ``pred_<split>/``
   e grava ``<rodada>/gold_<split>.json`` (sem tocar em ``eval_*.json`` nem em ``pred_*/``).
+- ``--gold-tag <tag>`` (amostra ampliada, PLANO §3.4, 2026-12-09): usa ``gold_<tag>_<split>.json`` no lugar de
+  ``gold_<split>.json``, ao gravar (com ``--gold``) e ao ler; erro se ele faltar, sem cair no ``gold`` do eval.
 
 Imprime ``EVAL run=<pasta> split=<s> bal_acc=<v> f1_forest=<v> gold=<status>`` por rodada. No fim, grava
 ``paths.tables/<nome>.md`` (uma linha por rodada, na ordem dos argumentos) e imprime ``DONE``.
@@ -22,7 +24,7 @@ import json
 
 import yaml
 
-from terrafm_temporal.evaluate import evaluate_run, gold_from_preds
+from terrafm_temporal.evaluate import evaluate_run, gold_file_name, gold_from_preds
 from terrafm_temporal.utils import load_config, repo_path
 
 DASH = "—"
@@ -71,12 +73,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--run", action=_Collect, help="pasta da rodada: prediz e avalia (repetível)")
     ap.add_argument("--from-eval", action=_Collect, help="pasta da rodada: só lê o eval_<split>.json (repetível)")
     ap.add_argument("--gold", action="store_true", help="mede nos pontos de referência e grava gold_<split>.json")
+    ap.add_argument("--gold-tag", default=None, help="grava e lê gold_<tag>_<split>.json (PLANO §3.4, 2026-12-09)")
     ap.add_argument("--split", required=True, choices=["val", "test"])
     ap.add_argument("--aoi", default="extrema", choices=["mini", "extrema"])
     ap.add_argument("--table", required=True, help="nome do arquivo em paths.tables, sem extensão")
     args = ap.parse_args(argv)
     if not getattr(args, "entries", None):
         ap.error("at least one --run or --from-eval is required")
+    try:
+        gold_name = gold_file_name(args.split, args.gold_tag)
+    except ValueError as e:
+        ap.error(str(e))
 
     data_cfg = load_config(args.config)
     rows = []
@@ -94,8 +101,13 @@ def main(argv: list[str] | None = None) -> int:
             res = _read_json(path)
         gold = res["gold"]
         if args.gold:
-            gold_from_preds(run_dir, data_cfg, args.split)
-        gold_file = run_dir / f"gold_{args.split}.json"
+            if args.gold_tag is None:
+                gold_from_preds(run_dir, data_cfg, args.split)
+            else:
+                gold_from_preds(run_dir, data_cfg, args.split, tag=args.gold_tag)
+        gold_file = run_dir / gold_name
+        if args.gold_tag is not None and not gold_file.exists():
+            ap.error(f"--gold-tag {args.gold_tag} needs {gold_file} (run with --gold)")
         if gold_file.exists():
             gold = _read_json(gold_file)["gold"]
         kind = cfg["model"].get("kind", "token")
