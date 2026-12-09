@@ -870,3 +870,12 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
   - a revisão final opus da branch e a revisão do commit do PLANO foram puladas pelo prazo;
   - o registro do Claude Cowork não foi incorporado ao relatório;
   - o README (Task 7) continua pendente.
+
+### [2026-12-09] F6: README integrado e revisado
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: depois da entrega do artigo e do relatório de IA, continuar a F6 só com a revisão e a correção do README (sem alterar artigo nem relatório).
+- O que a IA fez: integrou o README (Task 7) na main pelo PR #14; na branch f6-readme-review, conferiu as flags dos scripts, os configs e os logs citados no README.md, corrigiu seis nomes de log que não batiam com outputs/logs/, acrescentou logs aos comandos do 03_app_layers.py, alinhou a nota do 03b_reference_points.py ao CLAUDE.md e incluiu uma nota sobre o conda fora do PATH no WSL. Rodou git diff --check e tests/test_paper_numbers.py.
+- Resultado: README.md corrigido na branch f6-readme-review (PR para a main); 15 testes de test_paper_numbers passaram.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: o log f2_tokens_probe_date.log (nome do plano da F2) não existe em outputs/logs/ na RTX 5050 e foi mantido como no plano; a linha do PLANO §7 que diz que o README foi adiado não foi atualizada; a revisão final da F6 por um revisor independente não foi feita.

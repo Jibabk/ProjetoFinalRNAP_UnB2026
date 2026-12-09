@@ -54,37 +54,37 @@ Rode tudo primeiro no `mini` e só depois em `extrema`. Os comandos longos rodam
 
 ## Ordem dos scripts
 
-Os comandos rodam na raiz do repositório. Antes do primeiro, crie a pasta de logs com `mkdir -p outputs/logs`. `<P>`, `<B3>` etc. são pastas de rodada em `outputs/runs/`.
+Os comandos rodam na raiz do repositório. Antes do primeiro, crie a pasta de logs com `mkdir -p outputs/logs`. `<P>`, `<B3>` etc. são pastas de rodada em `outputs/runs/`. No WSL, um shell não interativo (`bash -lc`) pode não ter o `conda` no PATH; nesse caso, use o caminho completo (por exemplo, `~/miniforge3/bin/conda run ...`).
 
 ### F0: pesos do TerraFM-B
 
 ```bash
-conda run -n rnap --no-capture-output python scripts/00_download_weights.py --config configs/model/terrafm.yaml > outputs/logs/f0_download_weights.log 2>&1
+conda run -n rnap --no-capture-output python scripts/00_download_weights.py --config configs/model/terrafm.yaml > outputs/logs/f0_weights.log 2>&1
 ```
 
 ### F1: dados
 
 ```bash
 # Cubo Sentinel-2 do BDC (mini, depois Extrema)
-conda run -n rnap --no-capture-output python -u scripts/01_download_bdc.py --aoi mini > outputs/logs/f1_bdc_mini_2024.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/01_download_bdc.py --aoi mini > outputs/logs/f1_bdc_mini.log 2>&1
 conda run -n rnap --no-capture-output python -u scripts/01_download_bdc.py --aoi extrema > outputs/logs/f1_bdc_extrema.log 2>&1
 
 # Sub-bacia das Posses e camada de APP
-conda run -n rnap --no-capture-output python -u scripts/03_app_layers.py --step posses
-conda run -n rnap --no-capture-output python -u scripts/03_app_layers.py --step app
+conda run -n rnap --no-capture-output python -u scripts/03_app_layers.py --step posses > outputs/logs/f1_posses.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/03_app_layers.py --step app > outputs/logs/f1_app.log 2>&1
 
 # Rótulos do MapBiomas (GEE)
-conda run -n rnap --no-capture-output python -u scripts/02_labels_mapbiomas.py > outputs/logs/f1_mapbiomas.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/02_labels_mapbiomas.py > outputs/logs/f1_labels.log 2>&1
 ```
 
-`scripts/03b_reference_points.py` sorteia os pontos de referência e não sobrescreve um CSV que já exista. Pelo `CLAUDE.md`, ele **não deve ser rodado na RTX 5050** até nova decisão. Os pontos usados no artigo já foram sorteados e estão fora do git (ver "Pontos de referência" abaixo).
+`scripts/03b_reference_points.py` sorteia os pontos de referência e não sobrescreve um CSV que já exista. Pelo `CLAUDE.md`, ele **não deve ser rodado na RTX 5050**. As métricas nos pontos de referência usam só a amostra de 50 pontos do PLANO §3.4. Os pontos usados no artigo já foram sorteados e estão fora do git (ver "Pontos de referência" abaixo).
 
 ### F2: tokens do TerraFM e sondagem de sanidade
 
 ```bash
 conda run -n rnap --no-capture-output python -u scripts/04_extract_tokens.py --aoi mini > outputs/logs/f2_tokens_mini.log 2>&1
 conda run -n rnap --no-capture-output python -u scripts/04_extract_tokens.py --aoi extrema --dates 2024-07-27 > outputs/logs/f2_tokens_probe_date.log 2>&1
-conda run -n rnap --no-capture-output python -u scripts/05_sanity_probe.py > outputs/logs/f2_sanity_probe.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/05_sanity_probe.py > outputs/logs/f2_probe.log 2>&1
 conda run -n rnap --no-capture-output python -u scripts/04_extract_tokens.py --aoi extrema > outputs/logs/f2_tokens_extrema.log 2>&1
 ```
 
@@ -105,7 +105,7 @@ conda run -n rnap --no-capture-output python -u scripts/07_evaluate.py --run <P>
 ### F4: baselines
 
 ```bash
-conda run -n rnap --no-capture-output python -u scripts/05c_pixel_samples.py --aoi mini > outputs/logs/f4_pixels_mini.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/05c_pixel_samples.py --aoi mini > outputs/logs/f4_pixel_mini.log 2>&1
 conda run -n rnap --no-capture-output python -u scripts/05c_pixel_samples.py --aoi extrema > outputs/logs/f4_pixels_extrema.log 2>&1
 
 conda run -n rnap --no-capture-output python -u scripts/06_train.py --model-config configs/model/p_ltae.yaml --aoi extrema > outputs/logs/f4_train_p_ltae.log 2>&1
