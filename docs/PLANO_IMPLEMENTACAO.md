@@ -37,7 +37,7 @@
    - **MapBiomas**, como referência.
 3. Pelo menos duas ablações rodadas (A1 e A2, seção 4.6).
 4. Há figuras para o artigo: mapas, ano de início, indicador por APP e exemplos de trajetórias.
-5. O repositório GitHub `Jibabk/RNAP_UnB2026` está publicado, com README de reprodução.
+5. O repositório GitHub `Jibabk/ProjetoFinalRNAP_UnB2026` (antes `Jibabk/RNAP_UnB2026`) está publicado, com README de reprodução.
 
 ---
 
@@ -236,26 +236,32 @@ Na F3, as métricas por pixel são calculadas contra o MapBiomas (`val` e `test`
 ProjetoFinalRNAP_UnB2026/
 ├── CLAUDE.md                     # instruções para o Claude Code
 ├── README.md                     # como reproduzir
-├── environment.yml
+├── environment.yml, environment-cu130.yml, pyproject.toml
 ├── .gitignore                    # data/, outputs/, *.pth, *.zarr
 ├── configs/
 │   ├── aoi.yaml                  # Extrema, Posses, buffers, anos
 │   ├── data.yaml                 # BDC, bandas, MapBiomas, caminhos
-│   └── model/{p_mamba,p_ltae,b3,b2}.yaml
+│   ├── data_gold50.yaml          # amostra de 50 pontos de referência (§3.4)
+│   ├── probe.yaml, train.yaml, analysis.yaml, paper.yaml
+│   └── model/{terrafm,p_mamba,p_ltae,b1,b2,b3,ref_mapbiomas,p_mamba_a1_nominal,p_mamba_a1_nodate,p_mamba_a3_keep}.yaml
 ├── src/terrafm_temporal/
-│   ├── data/      (bdc.py, mapbiomas.py, app.py, tiling.py, watershed.py, reference.py, dataset.py)
+│   ├── data/      (bdc.py, mapbiomas.py, app.py, tiling.py, watershed.py, reference.py, reference_blind.py,
+│   │               reference_chips.py, dataset.py, tokens.py, annual.py, pixels.py)
 │   ├── encoders/  (terrafm_wrapper.py, third_party/terrafm.py)
-│   ├── models/    (temporal_mamba.py, ltae.py, decoder.py, baselines.py)
-│   ├── train.py, evaluate.py, postprocess.py, utils.py
+│   ├── models/    (model.py, temporal_mamba.py, ltae.py, decoder.py, baselines.py)
+│   ├── train.py, evaluate.py, postprocess.py, probe.py, app_report.py, utils.py
 ├── scripts/
+│   ├── 00_download_weights.py
 │   ├── 01_download_bdc.py   02_labels_mapbiomas.py   03_app_layers.py   03b_reference_points.py
-│   ├── 04_extract_tokens.py 05_sanity_probe.py       06_train.py
-│   ├── 07_evaluate.py       08_app_report.py         09_figures.py
-├── tests/                        # testes rápidos com 1 recorte × 1 ano
-├── notebooks/                    # só exploração; nada de resultado final
+│   ├── 03c_reference_blind.py 03d_reference_chips.py
+│   ├── 04_extract_tokens.py 05_sanity_probe.py       05b_annual_features.py 05c_pixel_samples.py
+│   ├── 06_train.py          07_evaluate.py           07b_onset_sensitivity.py 07c_final_table.py
+│   ├── 08_app_report.py     09_figures.py            10_paper_assets.py
+├── tests/                        # testes rápidos com 1 recorte × 1 ano e testes de aceite das fases
 ├── docs/
 │   ├── PLANO_IMPLEMENTACAO.md    # este arquivo
 │   ├── registro_uso_ia_claude_code.md
+│   ├── relatorio_uso_ia/         # relatório de uso de IA (LaTeX)
 │   └── roteiro/ (roteiro_projeto2.tex, .pdf)
 ├── article/                      # artigo IEEE (LaTeX)
 ├── slides/
@@ -325,6 +331,8 @@ Cada uso entra no registro de IA com o modelo de cada agente.
 - 2026-12-07: o artigo foi cortado para o limite de 8 páginas; link do repositório https://github.com/Jibabk/ProjetoFinalRNAP_UnB2026 na Seção IV, frase de objetivo na Conclusão e Turma 01 no bloco de autor.
 - 2026-12-07: o parágrafo de Uso de IA do artigo lista só as ferramentas; o relatório de IA usa só docs/registro_uso_ia_claude_code.md, sem o registro do Claude Cowork (limitação declarada); os \pendente de verificação humana do relatório ficam, por decisão do aluno.
 - 2026-12-07: o README (Task 7) foi adiado pelo aluno.
+- 2026-12-09: o artigo e o relatório de IA foram entregues pelo aluno e não mudam mais. Pelo prazo, ficaram sem conferência na F6 o número de páginas do artigo depois do corte, as 2 páginas do relatório e a revisão final da branch antes da entrega.
+- 2026-12-09: o README foi integrado (PRs #14 e #15). A revisão final da F6 foi feita depois da entrega; as correções de documentação (README, §1, §5 e roteiro de fala) entraram no PR seguinte, e os achados sobre o artigo e o relatório entregues ficam só como registro.
 
 ---
 

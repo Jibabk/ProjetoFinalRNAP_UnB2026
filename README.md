@@ -133,14 +133,14 @@ conda run -n rnap --no-capture-output python -u scripts/06_train.py --model-conf
 conda run -n rnap --no-capture-output python -u scripts/06_train.py --model-config configs/model/b3.yaml --aoi extrema --seed 2028 > outputs/logs/f5_train_b3_s2028.log 2>&1
 
 # Avaliação das rodadas novas (troque test por val para as tabelas *_val)
-conda run -n rnap --no-capture-output python -u scripts/07_evaluate.py --from-eval <P> --from-eval <P-LTAE> --run <A1 nominal> --run <A1 nodate> --run <A3 keep> --split test --table f5_ablations_test
-conda run -n rnap --no-capture-output python -u scripts/07_evaluate.py --run <P 2027> --run <P 2028> --run <B3 2027> --run <B3 2028> --split test --table f5_seeds_test
+conda run -n rnap --no-capture-output python -u scripts/07_evaluate.py --from-eval <P> --from-eval <P-LTAE> --run <A1 nominal> --run <A1 nodate> --run <A3 keep> --split test --table f5_ablations_test > outputs/logs/f5_eval_ablations_test.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/07_evaluate.py --run <P 2027> --run <P 2028> --run <B3 2027> --run <B3 2028> --split test --table f5_seeds_test > outputs/logs/f5_eval_seeds_test.log 2>&1
 
 # Tabela final (média ± desvio das sementes), relatório por APP, sensibilidade do início e figuras
-conda run -n rnap --no-capture-output python -u scripts/07c_final_table.py --group p_mamba=<P>,<P 2027>,<P 2028> --group b3=<B3>,<B3 2027>,<B3 2028> --group p_ltae=<P-LTAE> --group b2=<B2> --group b1=<B1> --group ref_mapbiomas=<Ref> --split test --table f5_final_test
-conda run -n rnap --no-capture-output python -u scripts/08_app_report.py --run <pasta> [--run <pasta> ...] --table f5_app
-conda run -n rnap --no-capture-output python -u scripts/07b_onset_sensitivity.py --run <pasta> [--run <pasta> ...] --split test --table f5_onset_k
-conda run -n rnap --no-capture-output python -u scripts/09_figures.py --app-report <pasta do app_report>
+conda run -n rnap --no-capture-output python -u scripts/07c_final_table.py --group p_mamba=<P>,<P 2027>,<P 2028> --group b3=<B3>,<B3 2027>,<B3 2028> --group p_ltae=<P-LTAE> --group b2=<B2> --group b1=<B1> --group ref_mapbiomas=<Ref> --split test --table f5_final_test > outputs/logs/f5_final_test.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/08_app_report.py --run <pasta> [--run <pasta> ...] --table f5_app > outputs/logs/f5_app_report.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/07b_onset_sensitivity.py --run <pasta> [--run <pasta> ...] --split test --table f5_onset_k > outputs/logs/f5_onset_k.log 2>&1
+conda run -n rnap --no-capture-output python -u scripts/09_figures.py --app-report <pasta do app_report> > outputs/logs/f5_figures.log 2>&1
 ```
 
 O `08_app_report.py` cria uma pasta `outputs/runs/<data>_app_report/`, que é a entrada do `09_figures.py`.
@@ -177,7 +177,7 @@ Nada disso é versionado (`data/`, `outputs/`, `*.pth` e `*.zarr` estão no `.gi
 
 - `data/`: cubo, tokens, rótulos, camadas vetoriais, divisão em `train`/`val`/`test` e pesos (`data/weights/`);
 - `outputs/runs/<AAAAMMDD-HHMM>_<nome>/`: uma pasta por rodada, com `config.yaml` (semente, hash do commit, `torch_version`, `gpu`, `os`), `metrics.json` e as avaliações (`eval_<split>.json`, `gold_<split>.json`);
-- `outputs/tables/`: tabelas de resultado (`f3_*`, `f4_*`, `f5_*`, `f6_*`), cada uma com a coluna da máquina;
+- `outputs/tables/`: tabelas de resultado (`f3_*`, `f4_*`, `f5_*`, `f6_*`); as tabelas de resultado declaram a máquina numa coluna ou no rodapé;
 - `outputs/figures/`: figuras do artigo;
 - `outputs/logs/`: logs dos comandos longos.
 
@@ -195,7 +195,7 @@ Marcadores (definidos em `pyproject.toml`):
 - `weights`: precisa de `data/weights/TerraFM-B.pth`;
 - `gpu`: precisa de CUDA.
 
-Sem rede, acrescente `-m "not network"`; sem GPU, `-m "not gpu"`; sem os dois, um só `-m "not network and not gpu"` (com dois `-m`, o pytest usa só o último). Os testes de aceite das fases (`tests/test_f*_real.py`) e a guarda de números do texto (`tests/test_paper_numbers.py`) leem `data/` e `outputs/`, que não são versionados; num checkout sem esses dados, eles só fazem sentido depois de rodar o pipeline.
+Sem rede, acrescente `-m "not network"`; sem GPU, `-m "not gpu"`; sem os dois, um só `-m "not network and not gpu"` (com dois `-m`, o pytest usa só o último). Os testes de aceite das fases (`tests/test_f*_real.py`) e a guarda de números do texto (`tests/test_paper_numbers.py`) leem `data/` e `outputs/`, que não são versionados. Num clone sem esses dados, o `test_f1_real.py` e o `test_paper_numbers.py` são pulados, mas os de F2 a F5 falham; eles têm o marcador `weights`, então acrescente `-m "not weights"` (ou junte-o aos outros, por exemplo `-m "not network and not gpu and not weights"`) até rodar o pipeline.
 
 ## Licenças
 
