@@ -879,3 +879,12 @@ Objetivo: documentar de forma específica e detalhada o uso de modelos de IA no 
 - Resultado: README.md corrigido na branch f6-readme-review (PR para a main); 15 testes de test_paper_numbers passaram.
 - Verificação humana: a preencher pelo aluno
 - Limitações/erros: o log f2_tokens_probe_date.log (nome do plano da F2) não existe em outputs/logs/ na RTX 5050 e foi mantido como no plano; a linha do PLANO §7 que diz que o README foi adiado não foi atualizada; a revisão final da F6 por um revisor independente não foi feita.
+
+### [2026-12-09] F6: revisão final e correções de documentação
+- Etapa: escrita
+- Ferramenta: Claude Code (VS Code), modelo claude-opus-5-5
+- Pedido do aluno: explicar o §7 do PLANO, fazer a revisão final da F6 e aplicar as correções de documentação apontadas.
+- O que a IA fez: um subagente revisor (só leitura) revisou 6dc24d8..a9e08eb (plano da F6, números do artigo contra outputs/tables/, referências, README, versionamento) e rodou a suíte completa. Na branch f6-revisao-final: README (logs dos comandos da F5, frase da máquina nas tabelas, -m "not weights" num clone sem dados), PLANO §1 (nome do repositório), §5 (árvore atualizada) e §7 (entrega, conferências puladas, README integrado), slides/roteiro_fala.md (sem ordenar B1 e B2, de uma semente só).
+- Resultado: suíte completa na revisão com 465 passed, 0 failed, 0 skipped; nenhum problema crítico; correções num PR para a main.
+- Verificação humana: a preencher pelo aluno
+- Limitações/erros: achados sobre o artigo e o relatório já entregues ficam só como registro (o "empataram" da Conclusão nos pontos não vale para ref_onset_exact; resumo com cerca de 240 palavras; legenda das ablações sem a semente; \pendente no relatório). O número de páginas do PDF não foi conferido.
